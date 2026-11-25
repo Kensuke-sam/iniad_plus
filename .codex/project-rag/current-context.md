@@ -4,7 +4,7 @@
 - external-brain lane: `school_or_course_repo`
 - seed status: `seeded`
 - detected stack: browser extension (Chrome Manifest V3 / Firefox package scripts)
-- verified current state: v1.4.9 assignment-status fix checked on real MOOCs (enshu4-07) in the user's Chrome with the unpacked web store package on 2026-11-25; Chrome/Firefox v1.4.9 ZIPs regenerated locally; no live store submission status verified
+- verified current state: v1.4.9 assignment-status fix checked on real MOOCs (enshu4-07) in the user's Chrome with the unpacked web store package on 2026-11-25; Chrome/Firefox v1.4.9 ZIPs regenerated locally; Firefox Add-ons listing `iniad-plus-moocs-pdf-saver` showed 1.4.9 approved and public on 2026-11-25 (verified on AMO); Chrome Web Store submission not done by the agent (CWS pages cannot be scripted) and its status is not verified
 
 ## Stable Seed Signals
 
