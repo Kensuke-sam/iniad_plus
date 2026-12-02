@@ -231,6 +231,53 @@
   width: 100%;
 }
 
+/* コース一覧の未提出まとめ (moocs_course_assignments.js 用) */
+.iniadpp-course-assignments__intro {
+  color: var(--iniad-text-sub);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0 0 10px;
+}
+
+.iniadpp-course-assignments__results:empty {
+  display: none;
+}
+
+.iniadpp-course-assignments__course + .iniadpp-course-assignments__course {
+  margin-top: 10px;
+}
+
+.iniadpp-course-assignments__course-title {
+  color: var(--iniad-text);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 0 0 6px;
+}
+
+.iniadpp-course-assignments__error {
+  color: #805b17;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 6px 0 0;
+}
+
+.iniadpp-course-assignments__foot {
+  align-items: center;
+  color: var(--iniad-text-sub);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 2px 8px;
+  line-height: 1.5;
+  margin-top: 10px;
+}
+
+.iniadpp-course-assignments__foot .btn-link {
+  font-size: 12px;
+  padding: 0;
+}
+
 .content-wrapper .pagination > li.iniadpp-assignment-tab-attendance > a,
 .content-wrapper .pagination > li.iniadpp-assignment-tab-attendance > span,
 .content-wrapper .pagination > li.active.iniadpp-assignment-tab-attendance > a,
