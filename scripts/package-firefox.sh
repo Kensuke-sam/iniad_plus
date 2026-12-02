@@ -30,6 +30,12 @@ done
 
 rm -f "$STAGE_DIR/js/service-worker.js"
 
+# manifest からもコードからも参照されないファイルは AMO 審査の指摘要因になるため同梱しない
+rm -rf "$STAGE_DIR/lib/fontawesome"
+rm -f "$STAGE_DIR/css/theme01.css"
+# 回答ガードは実 MOOCs での検証が済むまで manifest に登録しないため同梱しない
+rm -f "$STAGE_DIR/js/moocs_answer_guard.js"
+
 mkdir -p "$STAGE_DIR/img"
 python3 - "$ROOT_DIR" "$STAGE_DIR" <<'PY'
 import json
@@ -43,7 +49,7 @@ manifest_path = stage / "manifest.json"
 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
 manifest["name"] = "INIAD Plus - MOOCs PDF Helper"
-manifest["description"] = "INIAD MOOCs の認可済み講義スライドを学習用 PDF として保存しやすくする非公式 Firefox 拡張です"
+manifest["description"] = "INIAD MOOCs の講義スライドの学習用 PDF 作成、課題・出席確認、Drive 資料検索を補助する非公式 Firefox 拡張です"
 manifest["permissions"] = [
     permission
     for permission in manifest.get("permissions", [])
@@ -55,13 +61,21 @@ manifest.pop("optional_permissions", None)
 manifest["background"] = {
     "scripts": ["firefox/background.js"]
 }
+for content_script in manifest.get("content_scripts", []):
+    if "css" not in content_script:
+        continue
+    content_script["css"] = [
+        css_path
+        for css_path in content_script["css"]
+        if css_path != "css/theme01.css"
+    ]
 manifest["browser_specific_settings"] = {
     "gecko": {
         "id": "iniad-plus@kensuke-sam.github.io",
         "data_collection_permissions": {
             "required": ["none"]
         },
-        "strict_min_version": "121.0"
+        "strict_min_version": "140.0"
     }
 }
 
