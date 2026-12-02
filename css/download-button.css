@@ -18,6 +18,21 @@
     width: 100%;
 }
 
+/* 講義まとめは、ページ単位の緑のボタンや資料ごとの青のボタンと見分けられるよう紫にする */
+.btn.iniadpp-lecture-button {
+    color: #fff;
+    background-color: #605ca8;
+    border-color: #555299;
+}
+
+.btn.iniadpp-lecture-button:hover,
+.btn.iniadpp-lecture-button:focus,
+.btn.iniadpp-lecture-button:active {
+    color: #fff;
+    background-color: #555299;
+    border-color: #4a4787;
+}
+
 .iniadpp-download-rows {
     display: flex;
     flex-direction: column;

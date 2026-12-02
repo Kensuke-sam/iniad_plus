@@ -15,7 +15,7 @@ $(function(){
 
     if(canBundleLecture){
         const $lectureRow = $('<div class="iniadpp-download-row"></div>');
-        const $lectureButton = $('<button type="button" class="iniadpp-lecture-button btn btn-success"></button>');
+        const $lectureButton = $('<button type="button" class="iniadpp-lecture-button btn"></button>');
         $lectureButton.html("<i class='fa fa-download'></i> <b>この講義のスライドをまとめて1つのPDFにする</b>");
         $lectureButton.data("pageUrls", lecturePageUrls);
         $lectureRow.append($lectureButton);
