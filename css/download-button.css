@@ -13,7 +13,8 @@
     gap: 8px;
 }
 
-.iniadpp-download-button {
+.iniadpp-download-button,
+.iniadpp-lecture-button {
     width: 100%;
 }
 
@@ -29,7 +30,8 @@
     gap: 8px;
 }
 
-.iniadpp-download-row .iniadpp-download-button {
+.iniadpp-download-row .iniadpp-download-button,
+.iniadpp-download-row .iniadpp-lecture-button {
     flex: 1 1 200px;
     width: auto;
 }

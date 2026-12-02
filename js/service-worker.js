@@ -349,7 +349,8 @@ async function processQueueUnlocked(){
     const nextJob = state.queue[0];
     const tab = await chrome.tabs.create({
         url: buildDownloadUrl(nextJob.url, nextJob.jobId),
-        active: nextJob.autoSave === false
+        // 背景タブではタイマーが間引かれ、資料の多い講義まとめが極端に遅くなるため前面で開く
+        active: nextJob.autoSave === false || isLectureBundleUrl(nextJob.url)
     });
 
     const nextState = {
@@ -676,6 +677,14 @@ function isAllowedUrl(rawUrl){
         if(url.hostname !== ALLOWED_URL_HOST) return false;
         if(url.pathname.indexOf(ALLOWED_URL_PATH_PREFIX) !== 0) return false;
         return true;
+    } catch(err){
+        return false;
+    }
+}
+
+function isLectureBundleUrl(rawUrl){
+    try {
+        return new URL(rawUrl).searchParams.get("iniadpp_bundle") === "1";
     } catch(err){
         return false;
     }

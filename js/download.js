@@ -71,7 +71,9 @@ function isActuallyVisibleGoogleSlidesControl(element){
             return false;
         }
 
-        const style = window.getComputedStyle(current);
+        // 講義まとめでは iframe 内の要素も判定するため、要素が属する文書の window で計算する
+        const view = (current.ownerDocument && current.ownerDocument.defaultView) || window;
+        const style = view.getComputedStyle(current);
         if(style.display === "none"
             || style.visibility === "hidden"
             || style.visibility === "collapse"
@@ -101,7 +103,8 @@ function isActuallyVisibleGoogleSlidesControl(element){
     return true;
 }
 
-function isGoogleSlidesBoundaryIndicated(direction){
+function isGoogleSlidesBoundaryIndicated(direction, doc){
+    const root = doc || document;
     const isPrevious = direction < 0;
     const knownControlSelector = isPrevious
         ? ".punch-viewer-nav-v2-prev, .punch-viewer-nav-prev"
@@ -111,10 +114,10 @@ function isGoogleSlidesBoundaryIndicated(direction){
         : /^(?:(?:next(?:\s+slide)?|forward)(?:\b|$)|(?:次のスライド|次へ|進む)(?:\s|$|[:：]))/i;
     const candidates = new Set();
 
-    document.querySelectorAll(knownControlSelector).forEach(function(element){
+    root.querySelectorAll(knownControlSelector).forEach(function(element){
         candidates.add(element);
     });
-    document.querySelectorAll("[aria-label]").forEach(function(element){
+    root.querySelectorAll("[aria-label]").forEach(function(element){
         const label = (element.getAttribute("aria-label") || "").trim();
         // スライド本文や拡張側UIにある同名ボタンは境界根拠にしない。
         if(labelPattern.test(label) && element.closest("[class*='punch-viewer']")){
@@ -441,6 +444,40 @@ async function runPdfExport(){
         );
     }
 
+    const bundleRequest = readPdfBundleRequest();
+    const deckCount = bundleRequest ? bundleRequest.decks.length + 1 : 1;
+    if(bundleRequest) showPdfBundleProgress(1, deckCount);
+    const decks = [await collectPdfDeckSlides(document, sleep)];
+
+    if(bundleRequest){
+        for(let i = 0; i < bundleRequest.decks.length; i++){
+            const deckNumber = i + 2;
+            showPdfBundleProgress(deckNumber, deckCount);
+            const frame = await openPdfBundleDeckFrame(bundleRequest.decks[i], deckNumber);
+            try {
+                decks.push(await collectPdfDeckSlides(frame.contentDocument, sleep));
+            } catch(err){
+                // ログインが必要な資料は同じ URL のままログイン案内が表示され、ページ番号の取得待ちで失敗する
+                throw new Error("資料" + deckNumber + " の取り込みに失敗しました。閲覧権限とログイン状態を確認してください: "
+                    + (err && err.message ? err.message : err));
+            } finally {
+                frame.remove();
+            }
+        }
+    }
+
+    const pages = [];
+    decks.forEach(function(deck){
+        Array.prototype.push.apply(pages, deck.pages);
+    });
+    const pageTitle = (bundleRequest && bundleRequest.title) || decks[0].title;
+    await writePdfPrintPageAndExport(pages, pageTitle, sleep);
+}
+
+// doc は印刷対象の Google Slides の文書。講義まとめの 2 件目以降は iframe 内の文書を渡す
+async function collectPdfDeckSlides(doc, sleep){
+    const win = doc.defaultView || window;
+
     const waitFor = async function(check, opts){
         opts = opts || {};
         const timeout = opts.timeout || 15000;
@@ -457,7 +494,7 @@ async function runPdfExport(){
         }
     };
 
-    const getCaption = function(){ return $(".docs-material-menu-button-flat-default-caption"); };
+    const getCaption = function(){ return $(".docs-material-menu-button-flat-default-caption", doc); };
     const getTotalPages = function(){
         const v = parseInt(getCaption().attr("aria-setsize"), 10);
         return isNaN(v) ? null : v;
@@ -467,7 +504,7 @@ async function runPdfExport(){
         return isNaN(v) ? null : v;
     };
     const getRenderedSvg = function(){
-        return $('.punch-viewer-svgpage-svgcontainer:last>svg').get(0) || null;
+        return $('.punch-viewer-svgpage-svgcontainer:last>svg', doc).get(0) || null;
     };
     const getRenderedSvgSignature = function(svg){
         if(!svg) return "";
@@ -486,7 +523,10 @@ async function runPdfExport(){
         getRenderedSvg: getRenderedSvg,
         getRenderedSvgSignature: getRenderedSvgSignature,
         getPreviousRenderedSvg: function(){ return previousRenderedSvg; },
-        getPreviousRenderedSvgSignature: function(){ return previousRenderedSvgSignature; }
+        getPreviousRenderedSvgSignature: function(){ return previousRenderedSvgSignature; },
+        createObserver: function(callback){
+            return new (win.MutationObserver || MutationObserver)(callback);
+        }
     });
 
     await waitFor(function(){
@@ -508,7 +548,9 @@ async function runPdfExport(){
         getCurrentPage: getCurrentPage,
         getTotalPages: getTotalPages,
         expectedTotalPages: totalPages,
-        isBoundaryIndicated: isGoogleSlidesBoundaryIndicated,
+        isBoundaryIndicated: function(direction){
+            return isGoogleSlidesBoundaryIndicated(direction, doc);
+        },
         isCurrentPageRenderable: function(){
             const svg = getRenderedSvg();
             return !!(svg && svg.children && svg.children.length > 0);
@@ -525,8 +567,9 @@ async function runPdfExport(){
                 bubbles: true,
                 cancelable: true
             };
-            document.dispatchEvent(new KeyboardEvent("keydown", eventOptions));
-            document.dispatchEvent(new KeyboardEvent("keyup", eventOptions));
+            const KeyboardEventCtor = win.KeyboardEvent || KeyboardEvent;
+            doc.dispatchEvent(new KeyboardEventCtor("keydown", eventOptions));
+            doc.dispatchEvent(new KeyboardEventCtor("keyup", eventOptions));
         }
     });
 
@@ -593,10 +636,10 @@ async function runPdfExport(){
         const svg = renderedSlide.svg;
 
         if(pages.length === 0){
-            const title = $(".punch-viewer-svgpage-a11yelement").attr('aria-label');
+            const title = $(".punch-viewer-svgpage-a11yelement", doc).attr('aria-label');
             const titleArray = (title || "").split(":").slice(1);
             const pt = titleArray.join("");
-            pageTitle = (pt && pt.trim() !== "") ? pt : $("title").text();
+            pageTitle = (pt && pt.trim() !== "") ? pt : $("title", doc).text();
         }
 
         const imageNodes = $(svg).find("image").toArray();
@@ -605,7 +648,7 @@ async function runPdfExport(){
             if(!href || href.indexOf("data:") === 0) return;
 
             let url;
-            try { url = new URL(href, window.location.href); } catch(e){ return; }
+            try { url = new URL(href, win.location.href); } catch(e){ return; }
             if(url.protocol !== "https:") return;
             const host = url.hostname;
             const allowed = host === "docs.google.com"
@@ -663,9 +706,15 @@ async function runPdfExport(){
         getCurrentPage: getCurrentPage,
         getTotalPages: getTotalPages,
         getRenderedSvg: getRenderedSvg,
-        isBoundaryIndicated: isGoogleSlidesBoundaryIndicated
+        isBoundaryIndicated: function(direction){
+            return isGoogleSlidesBoundaryIndicated(direction, doc);
+        }
     });
 
+    return { pages: pages, title: pageTitle };
+}
+
+async function writePdfPrintPageAndExport(pages, pageTitle, sleep){
     console.log("[INIAD Plus PDF] 全 " + pages.length + " ページの収集が完了");
 
     let pageResult = "";
@@ -747,6 +796,131 @@ async function runPdfExport(){
         updateHint("自動保存に失敗しました。印刷ダイアログから PDF に保存してください。");
     }
     setTimeout(triggerPrint, 800);
+}
+
+const PDF_BUNDLE_MAX_DECKS = 50;
+const PDF_BUNDLE_TITLE_MAX_LENGTH = 200;
+const PDF_BUNDLE_FRAME_TIMEOUT_MS = 30 * 1000;
+
+// 講義まとめでは、MOOCs 側がクエリに目印を、ハッシュに残りの資料と講義名を入れてこのタブを開く。
+// ハッシュは Google Slides が読み込み中に URL を書き換えて消すため、最初のナビゲーション URL から読む。
+function readPdfBundleRequest(){
+    let marked = false;
+    try {
+        marked = new URL(window.location.href).searchParams.get("iniadpp_bundle") === "1";
+    } catch(err){
+        marked = false;
+    }
+    if(!marked) return null;
+
+    const request = extractPdfBundleRequest(getPdfInitialNavigationUrl())
+        || extractPdfBundleRequest(window.location.href);
+    if(!request){
+        // 1 件目だけの PDF を講義全体と誤解させないよう、読み取れないときは作成しない
+        throw new Error("講義のまとめ情報を読み取れませんでした。MOOCs の講義ページからもう一度ボタンを押してください");
+    }
+    return request;
+}
+
+function getPdfInitialNavigationUrl(){
+    try {
+        const entries = performance.getEntriesByType("navigation");
+        return entries.length && typeof entries[0].name === "string" ? entries[0].name : "";
+    } catch(err){
+        return "";
+    }
+}
+
+function extractPdfBundleRequest(rawUrl){
+    const prefix = "iniadpp_bundle=";
+    let parsed;
+    try {
+        const hash = new URL(rawUrl).hash.replace(/^#/, "");
+        if(hash.indexOf(prefix) !== 0) return null;
+        parsed = JSON.parse(decodeURIComponent(hash.slice(prefix.length)));
+    } catch(err){
+        return null;
+    }
+    if(!parsed || !Array.isArray(parsed.decks) || parsed.decks.length > PDF_BUNDLE_MAX_DECKS) return null;
+
+    const decks = [];
+    for(let i = 0; i < parsed.decks.length; i++){
+        const deckUrl = normalizePdfBundleDeckUrl(parsed.decks[i]);
+        if(!deckUrl) return null;
+        decks.push(deckUrl);
+    }
+    const title = typeof parsed.title === "string"
+        ? parsed.title.trim().slice(0, PDF_BUNDLE_TITLE_MAX_LENGTH)
+        : "";
+    return { decks: decks, title: title };
+}
+
+function normalizePdfBundleDeckUrl(rawUrl){
+    if(typeof rawUrl !== "string") return "";
+    try {
+        const url = new URL(rawUrl);
+        if(url.protocol !== "https:"
+            || url.hostname !== "docs.google.com"
+            || url.pathname.indexOf("/presentation/d/e/") !== 0){
+            return "";
+        }
+        ["download", "iniadpp_download", "iniadpp_job", "iniadpp_bundle"].forEach(function(key){
+            url.searchParams.delete(key);
+        });
+        url.hash = "";
+        return url.toString();
+    } catch(err){
+        return "";
+    }
+}
+
+function showPdfBundleProgress(deckNumber, deckCount){
+    let el = document.getElementById("iniadpp-bundle-progress");
+    if(!el){
+        el = document.createElement("div");
+        el.id = "iniadpp-bundle-progress";
+        el.style.cssText = "position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;"
+            + "background:#28a745;color:#fff;padding:12px 20px;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.25);"
+            + "font:14px sans-serif;pointer-events:none;";
+        (document.body || document.documentElement).appendChild(el);
+    }
+    el.textContent = "講義の資料 " + deckNumber + " / " + deckCount
+        + " を取り込んでいます。完了までこのタブを表示したままにしてください。";
+}
+
+function openPdfBundleDeckFrame(deckUrl, deckNumber){
+    return new Promise(function(resolve, reject){
+        const frame = document.createElement("iframe");
+        // 画面外や非表示の iframe は描画が間引かれることがあるため、表示中のスライドの上に重ねて読み込む
+        frame.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;margin:0;"
+            + "z-index:2147483646;background:#fff;";
+        const timer = setTimeout(function(){
+            frame.remove();
+            reject(new Error("資料" + deckNumber + " の読み込みがタイムアウトしました"));
+        }, PDF_BUNDLE_FRAME_TIMEOUT_MS);
+
+        frame.addEventListener("load", function(){
+            clearTimeout(timer);
+            let loadedDoc = null;
+            try {
+                // ログイン画面などへ転送されると別オリジンになり、中身を読めない
+                if(frame.contentWindow.location.hostname === "docs.google.com"){
+                    loadedDoc = frame.contentDocument;
+                }
+            } catch(err){
+                loadedDoc = null;
+            }
+            if(!loadedDoc){
+                frame.remove();
+                reject(new Error("資料" + deckNumber + " を開けませんでした。閲覧権限を確認してください"));
+                return;
+            }
+            resolve(frame);
+        }, { once: true });
+
+        frame.src = deckUrl;
+        (document.body || document.documentElement).appendChild(frame);
+    });
 }
 
 const MANUAL_SAVE_ERRORS = [
@@ -916,6 +1090,11 @@ function updateHint(message){
 async function notifyFailure(err){
     const message = "PDF生成中にエラーが発生しました:\n" + (err && err.message ? err.message : err);
     updateHint("自動保存に失敗しました。印刷ダイアログから PDF に保存してください。");
+    // 講義まとめの進捗表示が「取り込んでいます」のまま残らないようにする
+    const bundleProgress = document.getElementById("iniadpp-bundle-progress");
+    if(bundleProgress){
+        bundleProgress.textContent = "講義まとめ PDF を作成できませんでした。";
+    }
 
     const context = await getPdfJobContext();
     if(context.deckMatches === false){
