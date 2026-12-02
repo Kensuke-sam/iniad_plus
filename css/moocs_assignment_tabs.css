@@ -239,6 +239,11 @@
   margin: 0 0 10px;
 }
 
+/* 科目のトップページでは PDF ボタンの下に置くため、ボタンと幅をそろえて間を空ける */
+#slide_download_group + .iniadpp-course-assignments {
+  margin: 12px 0 0;
+}
+
 .iniadpp-course-assignments__results:empty {
   display: none;
 }

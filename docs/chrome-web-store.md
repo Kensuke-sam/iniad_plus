@@ -23,7 +23,7 @@ INIAD Plus - MOOCs PDF Helper は、INIAD MOOCs の講義ページでの学習�
 
 1. 学習用 PDF 作成補助: 講義ページに PDF 作成ボタンを追加し、利用者が正当に閲覧できる埋め込み Google Slides を Chrome の印刷機能で PDF 化しやすい印刷用ページに整えます。「この講義のスライドをまとめて1つのPDFにする」を押すと、同じ講義内のページ（moocs.iniad.org の同一オリジン）を利用者のログイン状態で取得して埋め込み資料を探し、講義内の資料をページ順に 1 つの印刷用ページへまとめます。科目のトップページで「この科目の全講義のスライドを講義ごとにPDFにする」を押すと、同じ科目内の講義のページを同じ方法で取得し、1 つのタブで講義ごとに順番に印刷用ページを作ります。PDF の保存は、利用者自身が Chrome の印刷ダイアログから行います。
 
-2. 課題・出席まとめ: 講義ページのタブ（ページ一覧）を「出席 / 未提出 / 提出済み」に自動分類して色分けし、講義内の課題・出席ページを一覧できるまとめを表示します。分類のために、同じ講義内のページ（moocs.iniad.org の同一オリジン）を利用者のログイン状態で取得または非表示フレームで読み込み、ブラウザ内でのみ解析します。課題ページでは、回答が保存されているかを確かめるために、同じ moocs.iniad.org から回答の受付状況と保存済みの回答も読み取ります。取得した内容は表示補助にのみ使用し、外部送信しません。ページ内容や回答の内容は保存せず、再表示を速くするために分類結果ラベル（出席 / 未提出 / 提出済み）のみをブラウザの sessionStorage に一時保存します（タブを閉じると消え、自動失効します）。コース一覧（moocs.iniad.org/courses）では、「未提出を確認する」を押したときだけ、自分の科目の講義のページを同じ方法で取得し、受付中の課題のうち回答が保存されていないページを科目ごとに一覧します。2 回目からの確認を速くするために、講義ごとのページ構成（各ページと課題欄の URL）と、受付が終了した課題欄の URL を、ブラウザの localStorage に 1 週間保存します。講義名、ページ内容、回答の内容、未提出の一覧は保存しません。
+2. 課題・出席まとめ: 講義ページのタブ（ページ一覧）を「出席 / 未提出 / 提出済み」に自動分類して色分けし、講義内の課題・出席ページを一覧できるまとめを表示します。分類のために、同じ講義内のページ（moocs.iniad.org の同一オリジン）を利用者のログイン状態で取得または非表示フレームで読み込み、ブラウザ内でのみ解析します。課題ページでは、回答が保存されているかを確かめるために、同じ moocs.iniad.org から回答の受付状況と保存済みの回答も読み取ります。取得した内容は表示補助にのみ使用し、外部送信しません。ページ内容や回答の内容は保存せず、再表示を速くするために分類結果ラベル（出席 / 未提出 / 提出済み）のみをブラウザの sessionStorage に一時保存します（タブを閉じると消え、自動失効します）。コース一覧（moocs.iniad.org/courses）では、「未提出を確認する」を押したときだけ、自分の科目の講義のページを同じ方法で取得し、受付中の課題のうち回答が保存されていないページを科目ごとに一覧します。科目のトップページでも、同じボタンでその科目だけを確認できます。2 回目からの確認を速くするために、講義ごとのページ構成（各ページと課題欄の URL）と、受付が終了した課題欄の URL を、ブラウザの localStorage に 1 週間保存します。講義名、ページ内容、回答の内容、未提出の一覧は保存しません。
 
 3. Drive 資料検索: コース一覧に「ドライブで探す」ボタンを追加します。利用者がクリックしたときだけ、コース年度とコース名を含む Google Drive の検索 URL を新しいタブで開きます。拡張機能は Google Drive の内容を読み取らず、検索結果も保存・送信しません。
 
@@ -69,7 +69,7 @@ Chrome Web Store 向け ZIP には `debugger`、`downloads`、`storage`、backgr
 ### `content_scripts.matches`
 
 - `https://moocs.iniad.org/*`
-  INIAD MOOCs の講義ページとコース一覧に PDF 作成ボタン、課題・出席まとめ（コース一覧の自分の科目の未提出まとめを含む）、Drive 資料検索ボタンを追加するため
+  INIAD MOOCs の講義ページ、科目のトップページ、コース一覧に PDF 作成ボタン、課題・出席まとめ（コース一覧と科目のトップページの未提出まとめを含む）、Drive 資料検索ボタンを追加するため
 - `https://docs.google.com/presentation/d/e/*`
   INIAD MOOCs 上で埋め込み配信されている Google Slides の published/embedded viewer を印刷用 DOM に変換し、PDF 作成を補助するため。通常の編集用 Slides URL には注入しません
 
@@ -82,7 +82,7 @@ Chrome Web Store 向け ZIP には `debugger`、`downloads`、`storage`、backgr
 - 講義まとめ PDF は、利用者がボタンを押したときだけ同じ講義内のページ（moocs.iniad.org の同一オリジン）を利用者のログイン状態で取得し、埋め込まれた Google Slides の URL だけを取り出します。資料の一覧と講義名は印刷用タブの URL のハッシュ（# 以降）で渡し、ページの読み込みリクエストには含めません。ページ内容は保存せず、外部送信しません
 - 科目まとめ PDF は、利用者がボタンを押したときだけ同じ科目内の講義のページ（moocs.iniad.org の同一オリジン）を利用者のログイン状態で取得し、埋め込まれた Google Slides の URL だけを取り出します。資料の一覧と講義名は講義まとめと同じくハッシュで渡します。ページ内容は保存せず、外部送信しません
 - 課題・出席まとめは、タブ分類のために同じ講義内のページ（moocs.iniad.org の同一オリジン）を利用者のログイン状態で取得または非表示フレームで読み込み、ブラウザ内でのみ解析します。課題ページでは、回答が保存されているかを確かめるために、同じ moocs.iniad.org から回答の受付状況と保存済みの回答も読み取ります。取得内容は表示補助にのみ使用し、外部送信しません。ページ内容や回答の内容は保存せず、分類結果ラベルのみを sessionStorage に一時保存します（タブを閉じると消えます）
-- 自分の科目の未提出まとめは、利用者がコース一覧で「未提出を確認する」を押したときだけ、自分の科目（「Other Courses」より上に並ぶ科目）の講義のページを moocs.iniad.org（同一オリジン）から利用者のログイン状態で取得し、ブラウザ内でのみ解析します。課題欄ごとに回答の受付状況を読み取り、受付中の課題欄では保存済みの回答も読み取ります。取得内容は未提出の一覧の表示にのみ使用し、外部送信しません。2 回目からの確認を速くするために、講義ごとのページ構成（各ページの URL とページ番号、課題欄の回答の取得先 URL と言語設定）と、受付が終了した課題欄の回答の取得先 URL を、保存日時とともに moocs.iniad.org の localStorage に 1 週間保存します。講義名、ページ内容、回答の内容、未提出の一覧は保存しません
+- 自分の科目の未提出まとめは、利用者がコース一覧で「未提出を確認する」を押したときだけ、自分の科目（「Other Courses」より上に並ぶ科目）の講義のページを moocs.iniad.org（同一オリジン）から利用者のログイン状態で取得し、ブラウザ内でのみ解析します。科目のトップページで押したときは、その科目の講義のページだけを取得します。課題欄ごとに回答の受付状況を読み取り、受付中の課題欄では保存済みの回答も読み取ります。取得内容は未提出の一覧の表示にのみ使用し、外部送信しません。2 回目からの確認を速くするために、講義ごとのページ構成（各ページの URL とページ番号、課題欄の回答の取得先 URL と言語設定）と、受付が終了した課題欄の回答の取得先 URL を、保存日時とともに moocs.iniad.org の localStorage に 1 週間保存します。講義名、ページ内容、回答の内容、未提出の一覧は保存しません
 - Drive 資料検索は、利用者が「ドライブで探す」ボタンをクリックしたときだけ Google Drive の検索ページを開きます。検索 URL にはコース年度とコース名が含まれます。拡張機能は Google Drive の内容や検索結果を読み取らず、保存・送信もしません
 - 作成された PDF は利用者のローカル環境に保存され、開発者は取得しません
 - Chrome Web Store User Data Policy の Limited Use requirements に従い、取得したページ内容と回答の保存状況は学習用 PDF 作成補助、課題・出席まとめの表示、Drive 資料検索ボタンの作成にのみ使用します
@@ -90,7 +90,7 @@ Chrome Web Store 向け ZIP には `debugger`、`downloads`、`storage`、backgr
 ## 審査担当者向けの動作確認手順
 
 ```text
-This extension does not bypass login, paywalls, access controls, or download restrictions. It has three features: (1) it helps users create a study PDF from Google Slides content that they are already authorized to view in INIAD MOOCs, (2) it shows an assignment/attendance summary for the lecture pages the user is viewing and, on the course list, a user-started check that lists unsubmitted assignments across the user's own courses, and (3) it adds a user-clicked Google Drive search shortcut on the course list.
+This extension does not bypass login, paywalls, access controls, or download restrictions. It has three features: (1) it helps users create a study PDF from Google Slides content that they are already authorized to view in INIAD MOOCs, (2) it shows an assignment/attendance summary for the lecture pages the user is viewing and, on the course list, a user-started check that lists unsubmitted assignments across the user's own courses (on a course top page, the same check for that course only), and (3) it adds a user-clicked Google Drive search shortcut on the course list.
 
 Primary flow (study PDF):
 1. Install the extension.
@@ -115,6 +115,7 @@ Unsubmitted assignments across own courses (course list):
 2. A panel "自分の科目の未提出まとめ" appears near the top. Click "未提出を確認する".
 3. Only after this click, the extension fetches the lecture pages of the user's own courses (the courses listed above "Other Courses") from moocs.iniad.org (same origin, using the user's existing session) and parses them inside the browser only. For each answer form it reads whether the assignment is open, and for open assignments it reads the user's saved answers from the same origin to check whether answers are saved. Pages with open assignments whose answers are not saved are listed per course. Answer contents are compared in memory only and are never stored or transmitted.
 4. To make the next check faster, the extension stores in the site's localStorage, for one week, only the page structure of each lecture (page URLs, page numbers, the answer endpoint URLs and language settings of answer forms) and the answer endpoint URLs of assignments that are already closed, with the time they were saved. Lecture titles, page content, answer contents, and the list of unsubmitted pages are not stored. The button "保存を使わずに確認し直す" runs the check again without the stored data and replaces it. Nothing is sent outside the browser.
+5. On a course top page (https://moocs.iniad.org/courses/<year>/<course>), the same panel, titled "この科目の未提出まとめ", appears below the button "この科目の全講義のスライドを講義ごとにPDFにする". Clicking "未提出を確認する" there runs the same check for that course only, again only after the click, and uses the same stored data.
 
 Drive search shortcut flow:
 1. Log in to INIAD MOOCs and open the course list at https://moocs.iniad.org/courses.

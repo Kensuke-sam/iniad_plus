@@ -1,21 +1,35 @@
-// コース一覧に、自分の科目の受付中の課題で回答が保存されていないページをまとめて表示する。
+// コース一覧（自分の科目すべて）と科目のトップページ（その科目だけ）に、受付中の課題で回答が保存されていないページをまとめて表示する。
 // 課題の読み取りと判定は moocs_assignment_tabs.js の関数を使い、講義ページの「課題・出席まとめ」とそろえる。
 const iniadppCourseAssignmentPanelId = "iniadpp-course-assignments";
 const iniadppCourseAssignmentStorageKey = "iniadppCourseAssignments:v1";
 const iniadppCourseAssignmentCacheTtlMs = 7 * 24 * 60 * 60 * 1000;
-const iniadppCourseAssignmentMaxConcurrent = 3;
+// 本物の MOOCs では 6 件同時に取得しても 1 件あたりの応答時間が変わらなかった。サーバーの負担を考えてそれ以上は増やさない
+const iniadppCourseAssignmentMaxConcurrent = 6;
 // 「Other Courses」の見出しが見つからず全科目を拾ってしまった時に、大量の取得を始めないための上限
 const iniadppCourseAssignmentMaxCourses = 40;
-let iniadppOwnCourses = [];
+let iniadppCourseAssignmentCourses = [];
+let iniadppCourseAssignmentOnCoursePage = false;
 let iniadppCourseAssignmentRunning = false;
 
 $(function(){
     if(window.location.hostname !== "moocs.iniad.org") return;
-    if(window.location.pathname !== "/courses") return;
 
-    // ローカル版のコース並べ替えは「Other Courses」の見出しを消して全科目を1つにまとめるため、その前に自分の科目を控える
-    iniadppOwnCourses = collectMoocsOwnCourses();
-    if(!iniadppOwnCourses.length) return;
+    if(window.location.pathname === "/courses"){
+        // ローカル版のコース並べ替えは「Other Courses」の見出しを消して全科目を1つにまとめるため、その前に自分の科目を控える
+        iniadppCourseAssignmentCourses = collectMoocsOwnCourses();
+        if(!iniadppCourseAssignmentCourses.length) return;
+        renderMoocsCourseAssignmentPanel();
+        return;
+    }
+
+    // 科目のトップページでは、その科目だけを確認する
+    const courseUrl = resolveMoocsCourseTopUrl(window.location.href);
+    if(!courseUrl || !collectMoocsCourseLectures(document, courseUrl).length) return;
+    iniadppCourseAssignmentOnCoursePage = true;
+    iniadppCourseAssignmentCourses = [{
+        url: courseUrl,
+        title: normalizeMoocsText($(".content-header h1").first().text()) || new URL(courseUrl).pathname.split("/").pop()
+    }];
     renderMoocsCourseAssignmentPanel();
 });
 
@@ -59,9 +73,20 @@ function renderMoocsCourseAssignmentPanel(){
     if(document.getElementById(iniadppCourseAssignmentPanelId)) return;
 
     const $panel = $(buildMoocsCourseAssignmentPanelHtml());
-    $panel.find(".iniadpp-course-assignments__intro").text(
-        "自分の科目（" + iniadppOwnCourses.length + "件）の受付中の課題から、回答が保存されていないページを探します。"
+    $panel.find(".iniadpp-assignment-dashboard__head h2").text(
+        iniadppCourseAssignmentOnCoursePage ? "この科目の未提出まとめ" : "自分の科目の未提出まとめ"
     );
+    $panel.find(".iniadpp-course-assignments__intro").text(iniadppCourseAssignmentOnCoursePage ?
+        "この科目の受付中の課題から、回答が保存されていないページを探します。" :
+        "自分の科目（" + iniadppCourseAssignmentCourses.length + "件）の受付中の課題から、回答が保存されていないページを探します。"
+    );
+
+    // 科目のトップページでは「この科目の全講義のスライドを講義ごとにPDFにする」ボタンのすぐ下に置く
+    const $pdfGroup = iniadppCourseAssignmentOnCoursePage ? $("#slide_download_group").first() : $();
+    if($pdfGroup.length){
+        $pdfGroup.after($panel);
+        return;
+    }
 
     const $target = $(".content-header").first();
     if($target.length){
@@ -75,7 +100,7 @@ function buildMoocsCourseAssignmentPanelHtml(){
     return [
         '<section id="' + iniadppCourseAssignmentPanelId + '" class="iniadpp-assignment-dashboard iniadpp-course-assignments">',
         '    <div class="iniadpp-assignment-dashboard__head">',
-        '        <h2>自分の科目の未提出まとめ</h2>',
+        '        <h2></h2>',
         '        <button type="button" class="btn btn-primary btn-sm iniadpp-course-assignments__start">未提出を確認する</button>',
         '    </div>',
         '    <p class="iniadpp-course-assignments__intro"></p>',
@@ -94,7 +119,7 @@ async function startMoocsCourseAssignmentCheck(ignoreCache){
     const $panel = $("#" + iniadppCourseAssignmentPanelId);
     if(!$panel.length) return;
 
-    const courses = iniadppOwnCourses;
+    const courses = iniadppCourseAssignmentCourses;
     if(courses.length > iniadppCourseAssignmentMaxCourses){
         setMoocsCourseAssignmentNotice("error", "科目が" + courses.length + "件見つかり、自分の科目だけを見分けられませんでした。確認は始めていません。");
         return;
@@ -110,27 +135,34 @@ async function startMoocsCourseAssignmentCheck(ignoreCache){
         const cache = ignoreCache ? createEmptyMoocsCourseAssignmentCache() : readMoocsCourseAssignmentCache();
         const limit = createMoocsTaskLimiter(iniadppCourseAssignmentMaxConcurrent);
 
+        // 科目を1つずつ待つと小さい科目の間に取得の空きができるため、全科目をまとめて流し、表示だけ一覧の順にする
+        const inspections = courses.map(function(course){
+            return inspectMoocsCourseAssignments(course, cache, limit).catch(function(error){
+                console.warn("[INIAD Plus] Failed to inspect course assignments:", course.url, error);
+                return { items: [], failures: 1, courseFailed: true };
+            }).then(function(result){
+                // 途中で閉じられても確認済みの分を次回に使えるよう、表示の順番を待たずに科目が終わるたびに保存する
+                writeMoocsCourseAssignmentCache(cache);
+                return result;
+            });
+        });
+
         for(let i = 0; i < courses.length; i++){
             const course = courses[i];
-            setMoocsCourseAssignmentNotice("loading", "科目 " + (i + 1) + " / " + courses.length + " を確認しています（" + course.title + "）。見つかった未提出から順に表示します。");
+            setMoocsCourseAssignmentNotice("loading", iniadppCourseAssignmentOnCoursePage ?
+                "この科目の課題を確認しています。" :
+                "科目 " + (i + 1) + " / " + courses.length + " を確認しています（" + course.title + "）。見つかった未提出から順に表示します。");
 
-            let result;
-            try {
-                result = await inspectMoocsCourseAssignments(course, cache, limit);
-            } catch(error){
-                console.warn("[INIAD Plus] Failed to inspect course assignments:", course.url, error);
-                result = { items: [], failures: 1, courseFailed: true };
-            }
-
-            // 途中で閉じられても確認済みの分を次回に使えるよう、科目ごとに保存する
-            writeMoocsCourseAssignmentCache(cache);
+            const result = await inspections[i];
             unsubmittedCount += result.items.length;
             if(result.failures) failedCourseCount++;
             appendMoocsCourseAssignmentResult($results, course, result);
         }
 
         if(failedCourseCount){
-            setMoocsCourseAssignmentNotice("error", "確認が終わりました。未提出は " + unsubmittedCount + " 件です。確認できなかったページがある科目が " + failedCourseCount + " 件あります。");
+            setMoocsCourseAssignmentNotice("error", "確認が終わりました。未提出は " + unsubmittedCount + " 件です。" + (iniadppCourseAssignmentOnCoursePage ?
+                "確認できなかったページがあります。" :
+                "確認できなかったページがある科目が " + failedCourseCount + " 件あります。"));
         } else if(unsubmittedCount){
             setMoocsCourseAssignmentNotice("success", "確認が終わりました。未提出は " + unsubmittedCount + " 件です。");
         } else {
@@ -161,7 +193,10 @@ function appendMoocsCourseAssignmentResult($results, course, result){
     if(!result.items.length && !result.failures) return;
 
     const $course = $('<div class="iniadpp-course-assignments__course"></div>');
-    $course.append($('<h3 class="iniadpp-course-assignments__course-title"></h3>').text(course.title));
+    // 科目のトップページでは見出しと同じ科目なので、科目名は出さない
+    if(!iniadppCourseAssignmentOnCoursePage){
+        $course.append($('<h3 class="iniadpp-course-assignments__course-title"></h3>').text(course.title));
+    }
 
     if(result.items.length){
         const $list = $('<div class="iniadpp-assignment-dashboard__list"></div>');
@@ -466,8 +501,9 @@ function createMoocsTaskLimiter(maxConcurrent){
     };
 }
 
-// content script は ace.toyo.ac.jp にも注入されるため、リスナ登録自体を MOOCs のコース一覧に限定する
-if(window.location.hostname === "moocs.iniad.org" && window.location.pathname === "/courses"){
+// content script は ace.toyo.ac.jp にも注入されるため、リスナ登録自体を MOOCs のコース一覧と科目のトップページに限定する
+if(window.location.hostname === "moocs.iniad.org" &&
+    (window.location.pathname === "/courses" || resolveMoocsCourseTopUrl(window.location.href))){
     $(document).on("click", ".iniadpp-course-assignments__start", function(){
         startMoocsCourseAssignmentCheck(false);
     });
