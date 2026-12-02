@@ -445,14 +445,15 @@ async function runPdfExport(){
     }
 
     const bundleRequest = readPdfBundleRequest();
+    pdfBundleNextUrl = bundleRequest ? buildPdfBundleNextUrl(bundleRequest) : "";
     const deckCount = bundleRequest ? bundleRequest.decks.length + 1 : 1;
-    if(bundleRequest) showPdfBundleProgress(1, deckCount);
+    if(bundleRequest) showPdfBundleProgress(1, deckCount, bundleRequest.course);
     const decks = [await collectPdfDeckSlides(document, sleep)];
 
     if(bundleRequest){
         for(let i = 0; i < bundleRequest.decks.length; i++){
             const deckNumber = i + 2;
-            showPdfBundleProgress(deckNumber, deckCount);
+            showPdfBundleProgress(deckNumber, deckCount, bundleRequest.course);
             const frame = await openPdfBundleDeckFrame(bundleRequest.decks[i], deckNumber);
             try {
                 decks.push(await collectPdfDeckSlides(frame.contentDocument, sleep));
@@ -471,7 +472,7 @@ async function runPdfExport(){
         Array.prototype.push.apply(pages, deck.pages);
     });
     const pageTitle = (bundleRequest && bundleRequest.title) || decks[0].title;
-    await writePdfPrintPageAndExport(pages, pageTitle, sleep);
+    await writePdfPrintPageAndExport(pages, pageTitle, sleep, pdfBundleNextUrl);
 }
 
 // doc は印刷対象の Google Slides の文書。講義まとめの 2 件目以降は iframe 内の文書を渡す
@@ -714,7 +715,8 @@ async function collectPdfDeckSlides(doc, sleep){
     return { pages: pages, title: pageTitle };
 }
 
-async function writePdfPrintPageAndExport(pages, pageTitle, sleep){
+// nextUrl は科目まとめで次に処理する講義の URL。印刷ダイアログを閉じたらこのタブで次の講義へ進む
+async function writePdfPrintPageAndExport(pages, pageTitle, sleep, nextUrl){
     console.log("[INIAD Plus PDF] 全 " + pages.length + " ページの収集が完了");
 
     let pageResult = "";
@@ -790,15 +792,26 @@ async function writePdfPrintPageAndExport(pages, pageTitle, sleep){
         return;
     }
 
+    const nextHint = nextUrl ? "ダイアログを閉じると次の講義へ進みます。" : "";
     if(exportResult === "manual"){
-        updateHint("印刷ダイアログから PDF に保存してください。");
+        updateHint("印刷ダイアログから PDF に保存してください。" + nextHint);
     } else {
-        updateHint("自動保存に失敗しました。印刷ダイアログから PDF に保存してください。");
+        updateHint("自動保存に失敗しました。印刷ダイアログから PDF に保存してください。" + nextHint);
+    }
+    if(nextUrl){
+        // 保存・キャンセルのどちらでも、ダイアログを閉じた時点で次の講義へ進む
+        window.addEventListener("afterprint", function(){
+            updateHint("次の講義へ進みます…");
+            setTimeout(function(){
+                window.location.replace(nextUrl);
+            }, 500);
+        }, { once: true });
     }
     setTimeout(triggerPrint, 800);
 }
 
 const PDF_BUNDLE_MAX_DECKS = 50;
+const PDF_BUNDLE_MAX_LECTURES = 100;
 const PDF_BUNDLE_TITLE_MAX_LENGTH = 200;
 const PDF_BUNDLE_FRAME_TIMEOUT_MS = 30 * 1000;
 
@@ -843,16 +856,72 @@ function extractPdfBundleRequest(rawUrl){
     }
     if(!parsed || !Array.isArray(parsed.decks) || parsed.decks.length > PDF_BUNDLE_MAX_DECKS) return null;
 
-    const decks = [];
-    for(let i = 0; i < parsed.decks.length; i++){
-        const deckUrl = normalizePdfBundleDeckUrl(parsed.decks[i]);
-        if(!deckUrl) return null;
-        decks.push(deckUrl);
+    const decks = normalizePdfBundleDeckUrls(parsed.decks);
+    if(!decks) return null;
+
+    // 科目まとめでは、このタブで後から処理する講義（各講義の全資料）が next に入る
+    const next = [];
+    if(parsed.next !== undefined){
+        if(!Array.isArray(parsed.next) || parsed.next.length > PDF_BUNDLE_MAX_LECTURES) return null;
+        for(let i = 0; i < parsed.next.length; i++){
+            const entry = parsed.next[i];
+            if(!entry || !Array.isArray(entry.decks) || !entry.decks.length || entry.decks.length > PDF_BUNDLE_MAX_DECKS + 1) return null;
+            const entryDecks = normalizePdfBundleDeckUrls(entry.decks);
+            if(!entryDecks) return null;
+            next.push({ decks: entryDecks, title: normalizePdfBundleTitle(entry.title) });
+        }
     }
-    const title = typeof parsed.title === "string"
-        ? parsed.title.trim().slice(0, PDF_BUNDLE_TITLE_MAX_LENGTH)
+
+    return {
+        decks: decks,
+        title: normalizePdfBundleTitle(parsed.title),
+        next: next,
+        course: normalizePdfBundleCourse(parsed.course)
+    };
+}
+
+function normalizePdfBundleDeckUrls(rawUrls){
+    const urls = [];
+    for(let i = 0; i < rawUrls.length; i++){
+        const deckUrl = normalizePdfBundleDeckUrl(rawUrls[i]);
+        if(!deckUrl) return null;
+        urls.push(deckUrl);
+    }
+    return urls;
+}
+
+function normalizePdfBundleTitle(rawTitle){
+    return typeof rawTitle === "string"
+        ? rawTitle.trim().slice(0, PDF_BUNDLE_TITLE_MAX_LENGTH)
         : "";
-    return { decks: decks, title: title };
+}
+
+// 科目まとめの何講義目か。進捗表示にだけ使うので、読み取れないときは表示しない
+function normalizePdfBundleCourse(rawCourse){
+    if(!rawCourse) return null;
+    const current = rawCourse.current;
+    const total = rawCourse.total;
+    if(!Number.isInteger(current) || !Number.isInteger(total)) return null;
+    if(current < 1 || current > total || total > PDF_BUNDLE_MAX_LECTURES + 1) return null;
+    return { current: current, total: total };
+}
+
+function buildPdfBundleNextUrl(request){
+    if(!request.next.length) return "";
+    const lecture = request.next[0];
+    const url = new URL(lecture.decks[0]);
+    url.searchParams.set("download", "true");
+    url.searchParams.set("iniadpp_bundle", "1");
+    const payload = {
+        decks: lecture.decks.slice(1),
+        title: lecture.title,
+        next: request.next.slice(1)
+    };
+    if(request.course){
+        payload.course = { current: request.course.current + 1, total: request.course.total };
+    }
+    url.hash = "iniadpp_bundle=" + encodeURIComponent(JSON.stringify(payload));
+    return url.toString();
 }
 
 function normalizePdfBundleDeckUrl(rawUrl){
@@ -874,7 +943,7 @@ function normalizePdfBundleDeckUrl(rawUrl){
     }
 }
 
-function showPdfBundleProgress(deckNumber, deckCount){
+function showPdfBundleProgress(deckNumber, deckCount, course){
     let el = document.getElementById("iniadpp-bundle-progress");
     if(!el){
         el = document.createElement("div");
@@ -884,7 +953,8 @@ function showPdfBundleProgress(deckNumber, deckCount){
             + "font:14px sans-serif;pointer-events:none;";
         (document.body || document.documentElement).appendChild(el);
     }
-    el.textContent = "講義の資料 " + deckNumber + " / " + deckCount
+    el.textContent = (course ? "講義 " + course.current + " / " + course.total + " の" : "講義の")
+        + "資料 " + deckNumber + " / " + deckCount
         + " を取り込んでいます。完了までこのタブを表示したままにしてください。";
 }
 
@@ -929,6 +999,7 @@ const MANUAL_SAVE_ERRORS = [
     "inactive-tab"
 ];
 
+let pdfBundleNextUrl = "";
 let pdfJobContextCache = null;
 let pdfWrongDeckAbortCache = null;
 const pdfJobContextRetryDelayMs = 150;
@@ -1112,6 +1183,13 @@ async function notifyFailure(err){
         }
     }
 
+    if(pdfBundleNextUrl){
+        // 科目まとめでは、1 講義の失敗で残りの講義まで止めないよう、飛ばして次へ進めるようにする
+        if(confirm(message + "\n\nこの講義を飛ばして次の講義へ進みますか？")){
+            window.location.replace(pdfBundleNextUrl);
+        }
+        return;
+    }
     alert(message);
 }
 

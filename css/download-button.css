@@ -14,12 +14,14 @@
 }
 
 .iniadpp-download-button,
-.iniadpp-lecture-button {
+.iniadpp-lecture-button,
+.iniadpp-course-button {
     width: 100%;
 }
 
-/* 講義まとめは、ページ単位の緑のボタンや資料ごとの青のボタンと見分けられるよう紫にする */
-.btn.iniadpp-lecture-button {
+/* 講義まとめ・科目まとめは、ページ単位の緑のボタンや資料ごとの青のボタンと見分けられるよう紫にする */
+.btn.iniadpp-lecture-button,
+.btn.iniadpp-course-button {
     color: #fff;
     background-color: #605ca8;
     border-color: #555299;
@@ -27,7 +29,10 @@
 
 .btn.iniadpp-lecture-button:hover,
 .btn.iniadpp-lecture-button:focus,
-.btn.iniadpp-lecture-button:active {
+.btn.iniadpp-lecture-button:active,
+.btn.iniadpp-course-button:hover,
+.btn.iniadpp-course-button:focus,
+.btn.iniadpp-course-button:active {
     color: #fff;
     background-color: #555299;
     border-color: #4a4787;
@@ -46,7 +51,8 @@
 }
 
 .iniadpp-download-row .iniadpp-download-button,
-.iniadpp-download-row .iniadpp-lecture-button {
+.iniadpp-download-row .iniadpp-lecture-button,
+.iniadpp-download-row .iniadpp-course-button {
     flex: 1 1 200px;
     width: auto;
 }

@@ -21,7 +21,7 @@ Chrome Web Store で公開 URL が必要な場合は、`docs/privacy.md` の内�
 ```text
 INIAD Plus - MOOCs PDF Helper は、INIAD MOOCs の講義ページでの学習を補助する非公式 Chrome 拡張です。主な機能は次の 3 つです。
 
-1. 学習用 PDF 作成補助: 講義ページに PDF 作成ボタンを追加し、利用者が正当に閲覧できる埋め込み Google Slides を Chrome の印刷機能で PDF 化しやすい印刷用ページに整えます。「この講義のスライドをまとめて1つのPDFにする」を押すと、同じ講義内のページ（moocs.iniad.org の同一オリジン）を利用者のログイン状態で取得して埋め込み資料を探し、講義内の資料をページ順に 1 つの印刷用ページへまとめます。PDF の保存は、利用者自身が Chrome の印刷ダイアログから行います。
+1. 学習用 PDF 作成補助: 講義ページに PDF 作成ボタンを追加し、利用者が正当に閲覧できる埋め込み Google Slides を Chrome の印刷機能で PDF 化しやすい印刷用ページに整えます。「この講義のスライドをまとめて1つのPDFにする」を押すと、同じ講義内のページ（moocs.iniad.org の同一オリジン）を利用者のログイン状態で取得して埋め込み資料を探し、講義内の資料をページ順に 1 つの印刷用ページへまとめます。科目のトップページで「この科目の全講義のスライドを講義ごとにPDFにする」を押すと、同じ科目内の講義のページを同じ方法で取得し、1 つのタブで講義ごとに順番に印刷用ページを作ります。PDF の保存は、利用者自身が Chrome の印刷ダイアログから行います。
 
 2. 課題・出席まとめ: 講義ページのタブ（ページ一覧）を「出席 / 未提出 / 提出済み」に自動分類して色分けし、講義内の課題・出席ページを一覧できるまとめを表示します。分類のために、同じ講義内のページ（moocs.iniad.org の同一オリジン）を利用者のログイン状態で取得または非表示フレームで読み込み、ブラウザ内でのみ解析します。課題ページでは、回答が保存されているかを確かめるために、同じ moocs.iniad.org から回答の受付状況と保存済みの回答も読み取ります。取得した内容は表示補助にのみ使用し、外部送信しません。ページ内容や回答の内容は保存せず、再表示を速くするために分類結果ラベル（出席 / 未提出 / 提出済み）のみをブラウザの sessionStorage に一時保存します（タブを閉じると消え、自動失効します）。
 
@@ -79,6 +79,7 @@ Chrome Web Store 向け ZIP には `debugger`、`downloads`、`storage`、backgr
 - 拡張機能は提出版では `chrome.storage.local` を使いません
 - Google Slides の表示内容は PDF 作成時にブラウザ内でのみ処理します
 - 講義まとめ PDF は、利用者がボタンを押したときだけ同じ講義内のページ（moocs.iniad.org の同一オリジン）を利用者のログイン状態で取得し、埋め込まれた Google Slides の URL だけを取り出します。資料の一覧と講義名は印刷用タブの URL のハッシュ（# 以降）で渡し、ページの読み込みリクエストには含めません。ページ内容は保存せず、外部送信しません
+- 科目まとめ PDF は、利用者がボタンを押したときだけ同じ科目内の講義のページ（moocs.iniad.org の同一オリジン）を利用者のログイン状態で取得し、埋め込まれた Google Slides の URL だけを取り出します。資料の一覧と講義名は講義まとめと同じくハッシュで渡します。ページ内容は保存せず、外部送信しません
 - 課題・出席まとめは、タブ分類のために同じ講義内のページ（moocs.iniad.org の同一オリジン）を利用者のログイン状態で取得または非表示フレームで読み込み、ブラウザ内でのみ解析します。課題ページでは、回答が保存されているかを確かめるために、同じ moocs.iniad.org から回答の受付状況と保存済みの回答も読み取ります。取得内容は表示補助にのみ使用し、外部送信しません。ページ内容や回答の内容は保存せず、分類結果ラベルのみを sessionStorage に一時保存します（タブを閉じると消えます）
 - Drive 資料検索は、利用者が「ドライブで探す」ボタンをクリックしたときだけ Google Drive の検索ページを開きます。検索 URL にはコース年度とコース名が含まれます。拡張機能は Google Drive の内容や検索結果を読み取らず、保存・送信もしません
 - 作成された PDF は利用者のローカル環境に保存され、開発者は取得しません
@@ -93,12 +94,14 @@ Primary flow (study PDF):
 1. Install the extension.
 2. Log in to an INIAD MOOCs account that is authorized to view a lecture containing an embedded Google Slides presentation.
 3. Open the lecture page on https://moocs.iniad.org/.
-4. Click the button labeled "スライドを学習用PDFにする", "このページのスライドを一括で学習用PDFにする", or "この講義のスライドをまとめて1つのPDFにする".
-5. The page buttons open a print-ready page for each selected Slides file. The lecture button combines the Slides files embedded in the numbered pages of the lecture into one print-ready page in a single tab. Use Chrome's print dialog to save the page as a PDF.
+4. Click the button labeled "スライドを学習用PDFにする", "このページのスライドを一括で学習用PDFにする", or "この講義のスライドをまとめて1つのPDFにする". The lecture button is shown on the first page of the lecture. On the course top page, the button "この科目の全講義のスライドを講義ごとにPDFにする" is also available.
+5. The page buttons open a print-ready page for each selected Slides file. The lecture button combines the Slides files embedded in the numbered pages of the lecture into one print-ready page in a single tab. The course button processes the lectures of the course one by one in a single tab: after the user closes the print dialog for one lecture, the tab moves on to the next lecture. Use Chrome's print dialog to save the page as a PDF.
 
-Note: When a page contains multiple Slides files and you use the page bulk button ("このページのスライドを一括で学習用PDFにする"), allow pop-ups for moocs.iniad.org so that a print-ready tab can open for each file. The per-material buttons ("資料Nを学習用PDFにする") and the lecture button open one tab per click and do not need this.
+Note: When a page contains multiple Slides files and you use the page bulk button ("このページのスライドを一括で学習用PDFにする"), allow pop-ups for moocs.iniad.org so that a print-ready tab can open for each file. The per-material buttons ("資料Nを学習用PDFにする"), the lecture button, and the course button open one tab per click and do not need this.
 
 For the lecture button, the extension fetches the other numbered pages of the same lecture from moocs.iniad.org (same origin, using the user's existing session) only after the user clicks it, and extracts only the embedded Google Slides URLs inside the browser. The list of Slides URLs and the lecture title are passed to the print-ready tab in the URL fragment (after "#"), which is not included in the page request. Page content is not stored or transmitted.
+
+For the course button, the extension fetches the lecture pages of the same course from moocs.iniad.org (same origin, using the user's existing session) only after the user clicks it, and extracts only the embedded Google Slides URLs inside the browser, in the same way as the lecture button. The Slides URLs and lecture titles are passed in the URL fragment in the same way. Page content is not stored or transmitted.
 
 Assignment/attendance summary flow:
 1. Log in to INIAD MOOCs and open a lecture page that has numbered lesson tabs (pagination).

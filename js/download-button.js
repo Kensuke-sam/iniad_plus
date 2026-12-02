@@ -4,14 +4,24 @@ $(function(){
 
     const presentations = collectPresentationItems();
     const lecturePageUrls = collectLecturePageUrls();
-    // 講義内のページが 1 つだけならページ単位のボタンと同じ結果になるため、講義まとめボタンは出さない
-    const canBundleLecture = lecturePageUrls.length >= 2;
-    if(!presentations.length && !canBundleLecture) return;
+    // 講義まとめボタンは講義の最初のページにだけ出す。講義内のページが 1 つだけならページ単位のボタンと同じ結果になるため出さない
+    const canBundleLecture = lecturePageUrls.length >= 2 && lecturePageUrls[0] === resolveLecturePageUrl("#");
+    const courseLectureUrls = collectCourseLectureUrls();
+    if(!presentations.length && !canBundleLecture && !courseLectureUrls.length) return;
 
     const $mountPoint = getMountPoint();
     if(!$mountPoint.length) return;
 
     const $container = $('<div id="slide_download_group" class="iniadpp-download-group"></div>');
+
+    if(courseLectureUrls.length){
+        const $courseRow = $('<div class="iniadpp-download-row"></div>');
+        const $courseButton = $('<button type="button" class="iniadpp-course-button btn"></button>');
+        $courseButton.html("<i class='fa fa-download'></i> <b>この科目の全講義のスライドを講義ごとにPDFにする</b>");
+        $courseButton.data("lectureUrls", courseLectureUrls);
+        $courseRow.append($courseButton);
+        $container.append($courseRow);
+    }
 
     if(canBundleLecture){
         const $lectureRow = $('<div class="iniadpp-download-row"></div>');
@@ -90,18 +100,19 @@ function isAllowedPresentationUrl(url){
 const LECTURE_PAGE_FETCH_CONCURRENCY = 3;
 const LECTURE_PAGE_FETCH_TIMEOUT_MS = 15 * 1000;
 
-function collectLecturePageUrls(){
+// root と baseUrl は、科目まとめで取得した講義ページの文書とその URL。省略時は表示中のページ
+function collectLecturePageUrls(root, baseUrl){
     const urls = [];
     const seen = new Set();
 
-    $(".pagination li").each(function(){
+    $(".pagination li", root || document).each(function(){
         const $li = $(this);
         const $link = $li.children("a").first();
         const label = ($link.length ? $link.text() : $li.text()).replace(/\s+/g, "");
         // « » などの前後移動リンクを除き、番号付きのページだけを講義内のページとして扱う
         if(!/^\d+$/.test(label)) return;
 
-        const url = resolveLecturePageUrl($link.attr("href"));
+        const url = resolveLecturePageUrl($link.attr("href"), baseUrl);
         if(!url || seen.has(url)) return;
         seen.add(url);
         urls.push(url);
@@ -110,12 +121,13 @@ function collectLecturePageUrls(){
     return urls;
 }
 
-function resolveLecturePageUrl(rawHref){
+function resolveLecturePageUrl(rawHref, baseUrl){
     try {
+        const base = baseUrl || window.location.href;
         // 表示中のページは href="#" になっている
         const url = (!rawHref || rawHref === "#")
-            ? new URL(window.location.href)
-            : new URL(rawHref, window.location.href);
+            ? new URL(base)
+            : new URL(rawHref, base);
         if(url.origin !== window.location.origin) return "";
         url.hash = "";
         return url.href;
@@ -203,15 +215,140 @@ function getLectureTitle(){
     return $(".content-header h1").first().text().replace(/\s+/g, " ").trim();
 }
 
-function buildLectureBundleUrl(deckUrls, title){
+// extra は科目まとめで足す情報（残りの講義 next と、何講義目か course）
+function buildLectureBundleUrl(deckUrls, title, extra){
     const url = new URL(deckUrls[0]);
     // クエリには目印だけを付け、残りの資料と講義名は Google のサーバーへ送られないハッシュで渡す
     url.searchParams.set("iniadpp_bundle", "1");
-    url.hash = "iniadpp_bundle=" + encodeURIComponent(JSON.stringify({
+    url.hash = "iniadpp_bundle=" + encodeURIComponent(JSON.stringify(Object.assign({
         decks: deckUrls.slice(1),
         title: title
-    }));
+    }, extra)));
     return url.toString();
+}
+
+// 科目のトップページ（/courses/<年度>/<科目>）でだけ、サイドバーに並ぶ講義の URL を集める
+function collectCourseLectureUrls(){
+    const coursePath = window.location.pathname.replace(/\/+$/, "");
+    if(!/^\/courses\/[^/]+\/[^/]+$/.test(coursePath)) return [];
+
+    const urls = [];
+    const seen = new Set();
+    $(".sidebar-menu .treeview-menu a[href]").each(function(){
+        let url;
+        try {
+            url = new URL($(this).attr("href"), window.location.href);
+        } catch(err){
+            return;
+        }
+        if(url.origin !== window.location.origin) return;
+
+        // 科目の直下（/courses/<年度>/<科目>/<講義>）へのリンクだけを講義として扱う
+        const path = url.pathname.replace(/\/+$/, "");
+        if(path.indexOf(coursePath + "/") !== 0) return;
+        if(path.slice(coursePath.length + 1).indexOf("/") !== -1) return;
+
+        url.pathname = path;
+        url.search = "";
+        url.hash = "";
+        if(seen.has(url.href)) return;
+        seen.add(url.href);
+        urls.push(url.href);
+    });
+    return urls;
+}
+
+// スライドのない講義は除き、講義の並び順のまま { title, deckUrls } の配列を返す
+async function collectCourseLectures(lectureUrls, onProgress){
+    const lectures = [];
+    for(let i = 0; i < lectureUrls.length; i++){
+        onProgress(i + 1, lectureUrls.length);
+        const lecture = await fetchCourseLecture(lectureUrls[i], i + 1);
+        if(lecture.deckUrls.length) lectures.push(lecture);
+    }
+    return lectures;
+}
+
+async function fetchCourseLecture(lectureUrl, lectureNumber){
+    const fallbackLabel = lectureNumber + " 番目の講義";
+    let response;
+    try {
+        response = await fetch(lectureUrl, {
+            credentials: "include",
+            signal: createLecturePageFetchTimeoutSignal()
+        });
+    } catch(err){
+        throw new Error(fallbackLabel + "を読み込めませんでした");
+    }
+    if(!response.ok){
+        throw new Error(fallbackLabel + "を読み込めませんでした（HTTP " + response.status + "）");
+    }
+    // 講義の URL は最初のページへ転送される。講義の外（ログイン画面など）へ転送されたら講義として扱わない
+    if(!isWithinLecturePath(response.url, lectureUrl)){
+        throw new Error(fallbackLabel + "を読み込めませんでした。ログイン状態を確認してください");
+    }
+
+    const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+    const title = $(".content-header h1", doc).first().text().replace(/\s+/g, " ").trim() || fallbackLabel;
+    const pageUrls = collectLecturePageUrls(doc, response.url);
+    if(!pageUrls.length){
+        // ページ送りのない講義は、取得したページだけを見る
+        return {
+            title: title,
+            deckUrls: collectPresentationItems(doc, response.url).map(function(item){ return item.url; })
+        };
+    }
+
+    try {
+        return { title: title, deckUrls: await collectLectureDeckUrls(pageUrls) };
+    } catch(err){
+        throw new Error(title + " の" + (err && err.message ? err.message : err));
+    }
+}
+
+function isWithinLecturePath(actualUrl, lectureUrl){
+    try {
+        const actual = new URL(actualUrl);
+        const lecture = new URL(lectureUrl);
+        const actualPath = actual.pathname.replace(/\/+$/, "");
+        const lecturePath = lecture.pathname.replace(/\/+$/, "");
+        return actual.origin === lecture.origin
+            && (actualPath === lecturePath || actualPath.indexOf(lecturePath + "/") === 0);
+    } catch(err){
+        return false;
+    }
+}
+
+// 講義ごとのジョブを順番に処理できるのは、service worker のキューがある Chrome のフル機能版だけ
+function hasServiceWorkerQueue(){
+    const runtimeApi = getRuntimeApi();
+    if(!runtimeApi) return false;
+    try {
+        const manifest = runtimeApi.getManifest();
+        return !!(manifest && manifest.background && manifest.background.service_worker);
+    } catch(err){
+        return false;
+    }
+}
+
+function buildCourseQueueItems(lectures){
+    return lectures.map(function(lecture, index){
+        return {
+            url: buildLectureBundleUrl(lecture.deckUrls, lecture.title, {
+                course: { current: index + 1, total: lectures.length }
+            })
+        };
+    });
+}
+
+// キューがない構成では 1 つのタブで講義を順番に処理する。残りの講義はハッシュで次の講義へ引き継ぐ
+function buildCourseChainUrl(lectures){
+    return buildLectureBundleUrl(lectures[0].deckUrls, lectures[0].title, {
+        next: lectures.slice(1).map(function(lecture){
+            return { decks: lecture.deckUrls, title: lecture.title };
+        }),
+        course: { current: 1, total: lectures.length }
+    });
 }
 
 function getMountPoint(){
@@ -290,6 +427,38 @@ $(document).on("click", ".iniadpp-lecture-button", async function(){
     }
 });
 
+$(document).on("click", ".iniadpp-course-button", async function(){
+    const $button = $(this);
+    const lectureUrls = $button.data("lectureUrls") || [];
+    if(!lectureUrls.length || $button.prop("disabled")) return;
+
+    const useQueue = hasServiceWorkerQueue();
+    // 講義まとめと同じく、ストア版ではクリック直後に空のタブを確保しておく
+    const pendingWindow = getRuntimeApi() ? null : openPendingSaveWindow("科目内の講義のスライドを集めています。このタブは閉じずにお待ちください。");
+    const originalHtml = $button.html();
+    $button.prop("disabled", true);
+    try {
+        const lectures = await collectCourseLectures(lectureUrls, function(current, total){
+            $button.html("<i class='fa fa-spinner fa-spin'></i> <b>講義 " + current + " / " + total + " のスライドを集めています…</b>");
+        });
+        if(!lectures.length){
+            closePendingSaveWindow(pendingWindow);
+            alert("この科目の講義にはスライドが見つかりませんでした。");
+            return;
+        }
+
+        const items = useQueue ? buildCourseQueueItems(lectures) : [{ url: buildCourseChainUrl(lectures) }];
+        const mode = await startPdfJobs(items, pendingWindow);
+        alert(buildCourseMessage(lectures.length, lectureUrls.length, useQueue ? mode : "chain"));
+    } catch(err){
+        closePendingSaveWindow(pendingWindow);
+        console.error("[INIAD Plus PDF] 科目まとめPDF処理開始失敗:", err);
+        alert("科目のスライドを集められませんでした。時間をおいてもう一度試してください。\n" + (err && err.message ? err.message : err));
+    } finally {
+        $button.prop("disabled", false).html(originalHtml);
+    }
+});
+
 // 戻り値は "queued"（background が自動保存を受け付けた）か "manual"（印刷ダイアログから保存する）
 async function startPdfJobs(items, pendingWindow){
     const runtimeApi = getRuntimeApi();
@@ -334,7 +503,7 @@ function openManualSavePages(items, pendingWindow){
     }
 }
 
-function openPendingSaveWindow(){
+function openPendingSaveWindow(message){
     let win = null;
     try {
         // noopener を付けると参照が返らず後から移動できないため、開いた直後に opener を切る
@@ -347,7 +516,7 @@ function openPendingSaveWindow(){
     try {
         win.opener = null;
         win.document.title = "INIAD Plus";
-        win.document.body.textContent = "講義内のスライドを集めています。このタブは閉じずにお待ちください。";
+        win.document.body.textContent = message || "講義内のスライドを集めています。このタブは閉じずにお待ちください。";
     } catch(err){
         // 表示用の文言を書けなくても、移動先のタブとしては使える
     }
@@ -368,6 +537,20 @@ function buildLectureBundleMessage(deckCount, mode){
     return mode === "queued"
         ? prefix + "完了すると自動で保存されます。"
         : prefix + "取り込みが終わると印刷ダイアログが開くので、PDF として保存してください。";
+}
+
+// mode が "chain" のときは、1 つのタブで講義を順番に処理する
+function buildCourseMessage(lectureCount, totalCount, mode){
+    const skippedCount = totalCount - lectureCount;
+    const prefix = "スライドのある " + lectureCount + " 講義を、講義ごとに学習用 PDF にします。"
+        + (skippedCount > 0 ? "スライドのない " + skippedCount + " 講義は飛ばします。" : "");
+    if(mode === "queued"){
+        return prefix + "講義を順番に取り込み、終わったものから自動で保存されます。取り込み中は開いたタブを表示したままにしてください。";
+    }
+    if(mode === "chain"){
+        return prefix + "開いたタブで 1 講義ずつ取り込みます。印刷ダイアログで PDF として保存してダイアログを閉じると、次の講義へ進みます。取り込み中はタブを表示したままにしてください。";
+    }
+    return prefix + "講義ごとに印刷用のタブが開くので、それぞれの印刷ダイアログから PDF として保存してください。";
 }
 
 function getUnacceptedEnqueueItems(items, indexes){
