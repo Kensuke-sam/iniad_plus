@@ -90,6 +90,41 @@ for (const text of explanatoryText) {
   );
 }
 
+// MOOCs の再提出ページの題名は、課題の番号や「(発展)」が間に入る（2026-12 の本物の題名の形）。
+// 再提出しない人には回答が無いのが普通なので、未提出に数えてはいけない。
+for (const text of [
+  "課題再提出",
+  "課題再提出欄",
+  "課題1再提出",
+  "課題１再提出",
+  "#12課題1再提出 Bookmark",
+  "課題2 再提出",
+  "課題3 (発展) 再提出",
+  "課題2（発展） 再提出",
+  "課題2（発展）再提出",
+  "(発展) 課題3 再提出",
+]) {
+  assert.equal(
+    sandbox.isMoocsResubmissionAssignment(text),
+    true,
+    `resubmission page title was not recognized: ${text}`
+  );
+}
+
+for (const text of [
+  "課題1",
+  "課題1を提出してください",
+  "課題の再提出は受け付けません",
+  "課題1の締切後に再提出はできません",
+  "未提出なら再提出してください",
+]) {
+  assert.equal(
+    sandbox.isMoocsResubmissionAssignment(text),
+    false,
+    `normal assignment text was mistaken for a resubmission page: ${text}`
+  );
+}
+
 for (const text of [
   "未提出の課題は0点です。状態: 提出済み",
   "未提出では0点です。状態: 提出済み",

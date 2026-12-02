@@ -1597,7 +1597,9 @@ function isMoocsAttendanceAssignment(text){
 }
 
 function isMoocsResubmissionAssignment(text){
-    return /(課題\s*再提出|再提出\s*課題|resubmission|re-?submission)/i.test(text);
+    // 再提出ページの題名は「課題1再提出」「課題3 (発展) 再提出」のように番号や括弧書きが間に入る。
+    // 「課題の再提出は受け付けません」のような説明文は普通の課題ページにもあり得るため、「の」などを挟む形は含めない
+    return /(課題\s*[0-9０-９]*\s*(?:[(（][^)）]{0,10}[)）]\s*)?再提出|再提出\s*課題|resubmission|re-?submission)/i.test(text);
 }
 
 function isMoocsIgnoredElement(element){
