@@ -1191,6 +1191,10 @@ async function inspectMoocsSavedAnswers(doc, lessonUrl){
         }
         const base = prefix.href.replace(/\/$/, "");
         const status = await readMoocsInspectionJson(base + "/status");
+        if(status.status === "hidden"){
+            // 「現在この問題は非公開です」の課題欄は回答できないため、ページの判定に含めない
+            return "hidden";
+        }
         if(["open", "closed", "graded"].indexOf(status.status) === -1){
             throw new Error("MOOCs answer status is unavailable.");
         }
@@ -1222,8 +1226,10 @@ async function inspectMoocsSavedAnswers(doc, lessonUrl){
         }
         return saved ? "submitted" : (status.status === "open" ? "submit" : "none");
     }));
-    if(results.some(function(state){ return state === "submit"; })) return "submit";
-    return results.every(function(state){ return state === "submitted"; }) ? "submitted" : "none";
+    const visibleResults = results.filter(function(state){ return state !== "hidden"; });
+    if(!visibleResults.length) return "none";
+    if(visibleResults.some(function(state){ return state === "submit"; })) return "submit";
+    return visibleResults.every(function(state){ return state === "submitted"; }) ? "submitted" : "none";
 }
 
 function areMoocsProblemAnswersSaved(fields, answers){
