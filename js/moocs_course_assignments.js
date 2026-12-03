@@ -1,7 +1,9 @@
 // コース一覧（自分の科目すべて）と科目のトップページ（その科目だけ）に、受付中の課題で回答が保存されていないページをまとめて表示する。
 // 課題の読み取りと判定は moocs_assignment_tabs.js の関数を使い、講義ページの「課題・出席まとめ」とそろえる。
 const iniadppCourseAssignmentPanelId = "iniadpp-course-assignments";
-const iniadppCourseAssignmentStorageKey = "iniadppCourseAssignments:v1";
+// v1 は再提出ページの課題欄を除く前の版も書いていたため、その構成を読まないよう v2 にした。v1 は保存のたびに消す
+const iniadppCourseAssignmentStorageKey = "iniadppCourseAssignments:v2";
+const iniadppCourseAssignmentLegacyStorageKey = "iniadppCourseAssignments:v1";
 const iniadppCourseAssignmentCacheTtlMs = 7 * 24 * 60 * 60 * 1000;
 // 本物の MOOCs では 6 件同時に取得しても 1 件あたりの応答時間が変わらなかった。サーバーの負担を考えてそれ以上は増やさない
 const iniadppCourseAssignmentMaxConcurrent = 6;
@@ -473,6 +475,7 @@ function readCachedMoocsLecturePages(cache, lectureUrl){
 
 function writeMoocsCourseAssignmentCache(cache){
     try {
+        window.localStorage.removeItem(iniadppCourseAssignmentLegacyStorageKey);
         window.localStorage.setItem(iniadppCourseAssignmentStorageKey, JSON.stringify({
             lectures: cache.lectures,
             closed: cache.closed
