@@ -135,12 +135,14 @@ The Chrome Web Store package requests no extension permissions, has no backgroun
 ```text
 INIAD Plus - MOOCs PDF Helper has been updated for review clarity and minimum permissions.
 
-Changes in v1.5.0:
+Changes in v1.6.0:
 - The Chrome Web Store package now includes only the three features described in the listing: the print-ready PDF helper, the assignment/attendance summary for lecture pages, and the user-clicked Drive search shortcut.
 - The package requests no extension permissions.
 - debugger, downloads, storage, and the background service worker were removed from the Chrome Web Store package.
 - PDF saving is performed by the user through Chrome's print dialog.
 - New in v1.5.0: the lecture button combines the Slides files embedded in the numbered pages of a lecture into one print-ready page, and the course button on the course top page processes the lectures of the course one by one in a single tab. Both fetch only pages of the same lecture or course from moocs.iniad.org (same origin) with the user's existing session after the user clicks, extract only the embedded Google Slides URLs inside the browser, pass them in the URL fragment, and never store or transmit page content. PDF saving still happens through Chrome's print dialog.
+- New in v1.6.0: the unsubmitted-assignment summary, part of the assignment/attendance summary. Only after the user clicks "未提出を確認する" on the course list (https://moocs.iniad.org/courses), it fetches the lecture pages of the user's own courses (the courses listed above "Other Courses") from moocs.iniad.org (same origin) with the user's existing session, reads the status of each answer field, and for fields that still accept answers reads whether an answer is saved. On a course top page, the same button checks only that course. The result is shown on the page only. To speed up later checks, the page structure and the answer URLs of closed fields are kept in the browser's localStorage for one week. Page content, course titles, answer contents, and the list of unsubmitted pages are never stored or transmitted.
+- Pages with unpublished (hidden) answer fields are no longer shown as unchecked, and re-submission pages such as "課題1再提出" are no longer shown as not submitted.
 - The assignment/attendance summary fetches or hidden-loads only pages of the same lecture from moocs.iniad.org (same origin) with the user's existing session, parses them locally in the browser, and never transmits page content. Only derived status labels are cached temporarily in the browser's sessionStorage and never leave the device.
 - Submitted-state checks were made fresh per scan, and dynamically rendered upload status is inspected without requiring the user to open the lesson tab manually.
 - Assignment and attendance labels now wait for the rendered lesson state to settle before showing a color, preventing transient false not-submitted, submitted, or attendance indicators.
@@ -153,8 +155,8 @@ Changes in v1.5.0:
 ## 提出前チェック
 
 - `./scripts/package-webstore.sh` でクリーンな ZIP を作成する
-- `unzip -p dist/iniad_plus-chrome-web-store-v1.5.0.zip manifest.json` で `permissions`、`optional_permissions`、`background` が存在しないことを確認する
-- `unzip -l dist/iniad_plus-chrome-web-store-v1.5.0.zip` で掲載機能（PDF helper、課題・出席まとめ、Drive 資料検索）以外の JS/CSS と `js/service-worker.js` が入っていないことを確認する
+- `unzip -p dist/iniad_plus-chrome-web-store-v1.6.0.zip manifest.json` で `permissions`、`optional_permissions`、`background` が存在しないことを確認する
+- `unzip -l dist/iniad_plus-chrome-web-store-v1.6.0.zip` で掲載機能（PDF helper、課題・出席まとめ、Drive 資料検索）以外の JS/CSS と `js/service-worker.js` が入っていないことを確認する
 - スクリーンショットは `store-assets/chrome-web-store-screenshot-640x400.png` を使う
 - 小プロモーション タイルは `store-assets/chrome-web-store-small-promo-440x280.png` を使う
 - マーキー画像は `store-assets/chrome-web-store-marquee-1400x560.png` を使う
@@ -162,6 +164,12 @@ Changes in v1.5.0:
 - 「データの販売」「広告」「トラッキング」はすべて `いいえ`
 - 収集データは、実際の dashboard 分類に合わせて `ウェブサイトのコンテンツ` または同等項目を開示し（回答の保存状況の読み取りも含める）、用途を学習用 PDF 作成補助、課題・出席まとめの表示、Drive 資料検索ボタンの作成に限定する
 
-## 今回の更新内容（v1.5.0）
+## 今回の更新内容（v1.6.0）
+
+`コース一覧に「未提出を確認する」ボタンを追加しました。押したときだけ、自分の科目（「Other Courses」より上に並ぶ科目）の講義のページを moocs.iniad.org から取得し、受付中の課題で回答が保存されていないページを一覧にします。科目のトップページでは、その科目だけを確認できます。2 回目からの確認を速くするために、ページ構成と受付が終わった課題欄の回答の取得先 URL をブラウザーの localStorage に 1 週間保存します。ページ内容、講義名、回答の内容、未提出の一覧は保存も送信もしません。あわせて、非公開の課題欄があるページが「未確認」になる問題と、「課題1再提出」のような再提出ページが未提出と表示される問題を修正しました。PDF の保存は引き続き Chrome の印刷ダイアログから行います。Chrome Web Store 向け ZIP は引き続き権限なし・background なしで、「印刷用 PDF 作成補助」「課題・出席まとめ」（未提出まとめを含む）「Drive 資料検索」の 3 機能だけを含みます。`
+
+## 前回の更新内容（v1.5.0）
+
+v1.5.0 を公開していない場合は、上の文に続けてこちらも書く。
 
 `講義内の全ページのスライドを 1 つの PDF にまとめる「講義まとめ」と、科目のトップページから全講義を講義ごとの PDF にする「科目まとめ」を追加しました。どちらもボタンを押したときだけ moocs.iniad.org の同じ講義・科目のページを取得し、埋め込まれた Google スライドの URL だけをブラウザ内で取り出します。ページ内容は保存も送信もしません。PDF の保存は引き続き Chrome の印刷ダイアログから行います。Chrome Web Store 向け ZIP は引き続き権限なし・background なしで、「印刷用 PDF 作成補助」「課題・出席まとめ」「Drive 資料検索」の 3 機能だけを含みます。`
