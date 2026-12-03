@@ -192,13 +192,26 @@ function setMoocsCourseAssignmentNotice(state, message){
 function appendMoocsCourseAssignmentResult($results, course, result){
     if(!result.items.length && !result.failures) return;
 
-    const $course = $('<div class="iniadpp-course-assignments__course"></div>');
+    // 科目が多いと一覧が長くなるため、科目ごとに件数だけの1行に畳み、押した科目だけ開く。
+    // 確認中も畳んだまま足していき、結果が出た途端に一覧が伸び縮みしないようにする
+    const hasItems = result.items.length > 0;
+    const $course = $(hasItems ? "<details></details>" : "<div></div>").addClass("iniadpp-course-assignments__course");
+    const $summary = $(hasItems ? "<summary></summary>" : "<div></div>").addClass("iniadpp-course-assignments__summary");
     // 科目のトップページでは見出しと同じ科目なので、科目名は出さない
     if(!iniadppCourseAssignmentOnCoursePage){
-        $course.append($('<h3 class="iniadpp-course-assignments__course-title"></h3>').text(course.title));
+        $summary.append($('<span class="iniadpp-course-assignments__course-title"></span>').text(course.title));
     }
+    if(hasItems){
+        $summary.append($('<span class="iniadpp-assignment-dashboard__badge iniadpp-assignment-dashboard__badge--submit iniadpp-course-assignments__count"></span>').text("未提出 " + result.items.length + "件"));
+    }
+    if(result.failures){
+        $summary.append($('<span class="iniadpp-course-assignments__error"></span>').text(
+            result.courseFailed ? "この科目のページを読み込めませんでした" : "確認できなかったページ " + result.failures + "件"
+        ));
+    }
+    $course.append($summary);
 
-    if(result.items.length){
+    if(hasItems){
         const $list = $('<div class="iniadpp-assignment-dashboard__list"></div>');
         result.items.forEach(function(item){
             const $link = $('<a class="iniadpp-assignment-dashboard__item"></a>').attr("href", item.url);
@@ -207,12 +220,6 @@ function appendMoocsCourseAssignmentResult($results, course, result){
             $list.append($link);
         });
         $course.append($list);
-    }
-
-    if(result.failures){
-        $course.append($('<p class="iniadpp-course-assignments__error"></p>').text(
-            result.courseFailed ? "この科目のページを読み込めませんでした。" : "一部のページを確認できませんでした（" + result.failures + "件）。"
-        ));
     }
 
     $results.append($course);
