@@ -249,22 +249,60 @@
 }
 
 .iniadpp-course-assignments__course + .iniadpp-course-assignments__course {
-  margin-top: 10px;
+  margin-top: 6px;
+}
+
+/* 科目ごとに「科目名・件数」の1行に畳み、押すとその科目のページが出る */
+.iniadpp-course-assignments__summary {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  line-height: 1.4;
+}
+
+summary.iniadpp-course-assignments__summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary.iniadpp-course-assignments__summary::-webkit-details-marker {
+  display: none;
+}
+
+summary.iniadpp-course-assignments__summary::before {
+  color: var(--iniad-text-sub);
+  content: "▸";
+  font-size: 12px;
+  width: 10px;
+}
+
+.iniadpp-course-assignments__course[open] > summary.iniadpp-course-assignments__summary::before {
+  content: "▾";
+}
+
+summary.iniadpp-course-assignments__summary:hover .iniadpp-course-assignments__course-title {
+  color: var(--iniad-primary-hover);
+}
+
+/* 開けない行（確認できなかった科目だけの行）は、三角の分だけ下げて科目名の位置をそろえる */
+div.iniadpp-course-assignments__summary {
+  padding-left: 18px;
 }
 
 .iniadpp-course-assignments__course-title {
   color: var(--iniad-text);
   font-size: 13px;
   font-weight: 700;
-  line-height: 1.4;
-  margin: 0 0 6px;
 }
 
 .iniadpp-course-assignments__error {
   color: #805b17;
   font-size: 12px;
-  line-height: 1.5;
-  margin: 6px 0 0;
+}
+
+.iniadpp-course-assignments__course > .iniadpp-assignment-dashboard__list {
+  margin: 6px 0 4px 18px;
 }
 
 .iniadpp-course-assignments__foot {
