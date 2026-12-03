@@ -90,6 +90,41 @@ for (const text of explanatoryText) {
   );
 }
 
+// MOOCs の再提出ページの題名は、課題の番号や「(発展)」が間に入る（2026-12 の本物の題名の形）。
+// 再提出しない人には回答が無いのが普通なので、未提出に数えてはいけない。
+for (const text of [
+  "課題再提出",
+  "課題再提出欄",
+  "課題1再提出",
+  "課題１再提出",
+  "#12課題1再提出 Bookmark",
+  "課題2 再提出",
+  "課題3 (発展) 再提出",
+  "課題2（発展） 再提出",
+  "課題2（発展）再提出",
+  "(発展) 課題3 再提出",
+]) {
+  assert.equal(
+    sandbox.isMoocsResubmissionAssignment(text),
+    true,
+    `resubmission page title was not recognized: ${text}`
+  );
+}
+
+for (const text of [
+  "課題1",
+  "課題1を提出してください",
+  "課題の再提出は受け付けません",
+  "課題1の締切後に再提出はできません",
+  "未提出なら再提出してください",
+]) {
+  assert.equal(
+    sandbox.isMoocsResubmissionAssignment(text),
+    false,
+    `normal assignment text was mistaken for a resubmission page: ${text}`
+  );
+}
+
 for (const text of [
   "未提出の課題は0点です。状態: 提出済み",
   "未提出では0点です。状態: 提出済み",
@@ -140,6 +175,7 @@ assert.equal(sandbox.doMoocsProblemValuesMatch(radios,{choice:{data:'a'}}),false
   let errorPath = '';
   let redirected = false;
   let malformed = false;
+  const hiddenStatusPaths = new Set();
   const requests = [];
   sandbox.fetch = async (url, options) => {
     requests.push({url,options});
@@ -147,7 +183,7 @@ assert.equal(sandbox.doMoocsProblemValuesMatch(radios,{choice:{data:'a'}}),false
     const response = {ok:pathname !== errorPath,status:pathname === errorPath ? 503 : 200,url:redirected ? 'https://moocs.iniad.org/login' : url};
     response.json = async () => {
       if(malformed) throw new SyntaxError('private response must never be logged');
-      return pathname.endsWith('/status') ? {status} : pathname.endsWith('/problem') ? {html:'problem fields'} : receipts;
+      return pathname.endsWith('/status') ? {status:hiddenStatusPaths.has(pathname) ? 'hidden' : status} : pathname.endsWith('/problem') ? {html:'problem fields'} : receipts;
     };
     return response;
   };
@@ -173,6 +209,21 @@ assert.equal(sandbox.doMoocsProblemValuesMatch(radios,{choice:{data:'a'}}),false
   malformed = true;
   await assert.rejects(sandbox.inspectMoocsSavedAnswers(doc,lessonUrl),error=>error.message === 'MOOCs returned invalid answer information.');
   malformed = false;
+  // MOOCs shows 「現在この問題は非公開です」 for status "hidden". It cannot be answered,
+  // so it must not turn the page into 未確認 or hide a saved answer on the same page.
+  status = 'hidden';
+  const beforeHidden = requests.length;
+  assert.equal(await sandbox.inspectMoocsSavedAnswers(doc,lessonUrl),'none','an unpublished problem must not make the page unknown');
+  assert.deepEqual(requests.slice(beforeHidden).map(r=>new URL(r.url).pathname),[prefix+'/status'],'an unpublished problem needs no answer reads');
+  status = 'open';
+  const hiddenPrefix = '/assignments/2026/COT202/report-hidden';
+  hiddenStatusPaths.add(hiddenPrefix+'/status');
+  const hiddenContainer = {getAttribute(key){return key === 'data-urlprefix' ? hiddenPrefix : null;}};
+  const mixedDoc = {querySelectorAll(selector){return selector === '.problem-container[data-urlprefix]' ? [container, hiddenContainer] : [];}};
+  assert.equal(await sandbox.inspectMoocsSavedAnswers(mixedDoc,lessonUrl),'submitted','an unpublished problem must not hide a saved answer on the same page');
+  receipts = {p1:savedReceipts.p1};
+  assert.equal(await sandbox.inspectMoocsSavedAnswers(mixedDoc,lessonUrl),'submit');
+  receipts = savedReceipts;
   const badDoc = {querySelectorAll(){return [{getAttribute(){return 'https://example.invalid/assignments/fake';}}];}};
   const beforeBad = requests.length;
   await assert.rejects(sandbox.inspectMoocsSavedAnswers(badDoc,lessonUrl),/Invalid MOOCs answer endpoint/);

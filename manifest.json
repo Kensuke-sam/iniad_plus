@@ -40,6 +40,7 @@
                 "js/json_timetable_localstorage.js",
                 "js/json_timetable.js",
                 "js/moocs_assignment_tabs.js",
+                "js/moocs_course_assignments.js",
                 "js/tools.js",
                 "js/moocsmemo_btn.js",
                 "js/scrolltop.js",

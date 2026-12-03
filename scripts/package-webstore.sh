@@ -20,7 +20,7 @@ OUTPUT_ZIP="$DIST_DIR/iniad_plus-chrome-web-store-v${VERSION}.zip"
 rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR" "$DIST_DIR"
 
-for path in manifest.json css/download-button.css css/moocs_assignment_tabs.css js/download-button.js js/download.js js/moocs_assignment_tabs.js js/drive_buttons.js lib/jquery-3.7.1.min.js LICENSE THIRD_PARTY_NOTICES.md; do
+for path in manifest.json css/download-button.css css/moocs_assignment_tabs.css js/download-button.js js/download.js js/moocs_assignment_tabs.js js/moocs_course_assignments.js js/drive_buttons.js lib/jquery-3.7.1.min.js LICENSE THIRD_PARTY_NOTICES.md; do
   if [ ! -e "$path" ]; then
     echo "Missing required path: $path" >&2
     exit 1
@@ -64,6 +64,7 @@ manifest["content_scripts"] = [
             "lib/jquery-3.7.1.min.js",
             "js/download-button.js",
             "js/moocs_assignment_tabs.js",
+            "js/moocs_course_assignments.js",
             "js/drive_buttons.js"
         ],
         "css": [

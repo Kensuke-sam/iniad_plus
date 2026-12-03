@@ -1184,32 +1184,18 @@ async function inspectMoocsSavedAnswers(doc, lessonUrl){
     if(!hasMoocsSavedAnswerContainer(doc)) return null;
     const containers = Array.from(doc.querySelectorAll(".problem-container[data-urlprefix]"));
     const results = await Promise.all(containers.map(async function(container){
-        const prefix = new URL(container.getAttribute("data-urlprefix"), lessonUrl);
-        if(prefix.origin !== new URL(lessonUrl).origin ||
-            !/^\/assignments\//.test(prefix.pathname) || prefix.search || prefix.hash){
-            throw new Error("Invalid MOOCs answer endpoint.");
-        }
-        const base = prefix.href.replace(/\/$/, "");
+        const base = resolveMoocsAnswerEndpoint(container.getAttribute("data-urlprefix"), lessonUrl);
         const status = await readMoocsInspectionJson(base + "/status");
+        if(status.status === "hidden"){
+            // 「現在この問題は非公開です」の課題欄は回答できないため、ページの判定に含めない
+            return "hidden";
+        }
         if(["open", "closed", "graded"].indexOf(status.status) === -1){
             throw new Error("MOOCs answer status is unavailable.");
         }
-        const problemUrl = new URL(base + "/problem");
-        const lang = container.getAttribute("data-lang");
-        if(lang) problemUrl.searchParams.set("lang", lang);
-        const [problem, answers] = await Promise.all([
-            readMoocsInspectionJson(problemUrl.href),
-            readMoocsInspectionJson(base + "/answers")
-        ]);
-        if(typeof problem.html !== "string") throw new Error("MOOCs problem definition is unavailable.");
-        const problemDoc = new DOMParser().parseFromString(problem.html, "text/html");
-        const fields = Array.from(problemDoc.querySelectorAll("input[name], textarea[name], select[name]"))
-            .filter(function(field){
-                return !field.closest(".nosubmit") &&
-                    ["hidden", "button", "submit", "reset"].indexOf((field.getAttribute("type") || "").toLowerCase()) === -1;
-            });
-        if(!fields.length) throw new Error("MOOCs answer fields are unavailable.");
-        let saved = areMoocsProblemAnswersSaved(fields, answers);
+        const problemAnswers = await readMoocsProblemAnswers(base, container.getAttribute("data-lang"));
+        const answers = problemAnswers.answers;
+        let saved = areMoocsProblemAnswersSaved(problemAnswers.fields, answers);
         if(saved && isCurrentMoocsLessonUrl(lessonUrl)){
             const liveContainers = Array.from(document.querySelectorAll(".problem-container[data-urlprefix]"));
             const live = liveContainers.find(function(element){
@@ -1222,8 +1208,40 @@ async function inspectMoocsSavedAnswers(doc, lessonUrl){
         }
         return saved ? "submitted" : (status.status === "open" ? "submit" : "none");
     }));
-    if(results.some(function(state){ return state === "submit"; })) return "submit";
-    return results.every(function(state){ return state === "submitted"; }) ? "submitted" : "none";
+    const visibleResults = results.filter(function(state){ return state !== "hidden"; });
+    if(!visibleResults.length) return "none";
+    if(visibleResults.some(function(state){ return state === "submit"; })) return "submit";
+    return visibleResults.every(function(state){ return state === "submitted"; }) ? "submitted" : "none";
+}
+
+// 課題欄の data-urlprefix を、同じ MOOCs の /assignments/ 以下の読み取り先に限って解決する。
+// コース一覧の未提出まとめ（moocs_course_assignments.js）も同じ確認を使う
+function resolveMoocsAnswerEndpoint(rawPrefix, pageUrl){
+    const prefix = new URL(rawPrefix, pageUrl);
+    if(prefix.origin !== new URL(pageUrl).origin ||
+        !/^\/assignments\//.test(prefix.pathname) || prefix.search || prefix.hash){
+        throw new Error("Invalid MOOCs answer endpoint.");
+    }
+    return prefix.href.replace(/\/$/, "");
+}
+
+// 問題の定義と保存済みの回答を読み取り、回答欄の一覧と回答を返す。回答の内容はメモリ上で比べるだけに使う
+async function readMoocsProblemAnswers(base, lang){
+    const problemUrl = new URL(base + "/problem");
+    if(lang) problemUrl.searchParams.set("lang", lang);
+    const [problem, answers] = await Promise.all([
+        readMoocsInspectionJson(problemUrl.href),
+        readMoocsInspectionJson(base + "/answers")
+    ]);
+    if(typeof problem.html !== "string") throw new Error("MOOCs problem definition is unavailable.");
+    const problemDoc = new DOMParser().parseFromString(problem.html, "text/html");
+    const fields = Array.from(problemDoc.querySelectorAll("input[name], textarea[name], select[name]"))
+        .filter(function(field){
+            return !field.closest(".nosubmit") &&
+                ["hidden", "button", "submit", "reset"].indexOf((field.getAttribute("type") || "").toLowerCase()) === -1;
+        });
+    if(!fields.length) throw new Error("MOOCs answer fields are unavailable.");
+    return { fields: fields, answers: answers };
 }
 
 function areMoocsProblemAnswersSaved(fields, answers){
@@ -1579,7 +1597,9 @@ function isMoocsAttendanceAssignment(text){
 }
 
 function isMoocsResubmissionAssignment(text){
-    return /(課題\s*再提出|再提出\s*課題|resubmission|re-?submission)/i.test(text);
+    // 再提出ページの題名は「課題1再提出」「課題3 (発展) 再提出」のように番号や括弧書きが間に入る。
+    // 「課題の再提出は受け付けません」のような説明文は普通の課題ページにもあり得るため、「の」などを挟む形は含めない
+    return /(課題\s*[0-9０-９]*\s*(?:[(（][^)）]{0,10}[)）]\s*)?再提出|再提出\s*課題|resubmission|re-?submission)/i.test(text);
 }
 
 function isMoocsIgnoredElement(element){
