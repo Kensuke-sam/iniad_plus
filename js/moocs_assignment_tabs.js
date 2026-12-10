@@ -34,6 +34,8 @@ let iniadppAssignmentForcedRefreshPromise = null;
 let iniadppAssignmentTrailingForcedRefreshRequested = false;
 const iniadppAutoRefreshMinIntervalMs = 10 * 1000;
 let iniadppLastForcedScanAt = 0;
+const iniadppIgnoreFocusAfterPageShowMs = 1000;
+let iniadppPageShownAt = Date.now();
 let iniadppCurrentLessonSettled = false;
 let iniadppCurrentLessonWatcherStop = null;
 let iniadppCurrentLessonRemoteScanVersion = 0;
@@ -666,12 +668,15 @@ if(window.location.hostname === "moocs.iniad.org"){
     });
 
     window.addEventListener("pageshow", function(event){
+        iniadppPageShownAt = Date.now();
         // pageshow は通常のページ表示でも発火するため、bfcache 復帰時だけ再確認する
         if(!event || event.persisted !== true) return;
         scheduleMoocsAssignmentAutoRefreshIfStale(300);
     });
 
     window.addEventListener("focus", function(){
+        // Firefox はページを開いた直後にも focus を発火するため、初回の確認と二重に走らせない
+        if(Date.now() - iniadppPageShownAt < iniadppIgnoreFocusAfterPageShowMs) return;
         scheduleMoocsAssignmentAutoRefreshIfStale(300);
     });
 
@@ -891,6 +896,7 @@ function inspectMoocsLessonTabRenderedFrame(url, onLateUpdate, isStale, onComple
         let observer = null;
         let loadedAt = 0;
         let lastMutationAt = 0;
+        let maxWaitReached = false;
         const waitForFinalClassification = !!(options && options.waitForFinalClassification);
         const allowEarlyResolve = !(options && options.allowEarlyResolve === false);
 
@@ -982,15 +988,18 @@ function inspectMoocsLessonTabRenderedFrame(url, onLateUpdate, isStale, onComple
                 return;
             }
             const now = Date.now();
+            // Firefox は時刻の精度を落としており、上限のタイマーが鳴っても差が 1〜2ms 足りないことがある。
+            // 経過時間だけで見ると検査が終わらず枠を占有し続けるため、タイマーが鳴ったことも上限到達とみなす
+            const isMaxWaitReached = maxWaitReached || now - loadedAt >= iniadppRenderedInspectionMaxWaitMs;
 
             if(waitForFinalClassification){
-                if(now - loadedAt >= iniadppRenderedInspectionMaxWaitMs){
+                if(isMaxWaitReached){
                     finish(kind);
                 }
                 return;
             }
 
-            if(kind !== "submit" || now - loadedAt >= iniadppRenderedInspectionMaxWaitMs){
+            if(kind !== "submit" || isMaxWaitReached){
                 finish(kind);
                 return;
             }
@@ -1024,6 +1033,7 @@ function inspectMoocsLessonTabRenderedFrame(url, onLateUpdate, isStale, onComple
 
             loadedAt = Date.now();
             lastMutationAt = loadedAt;
+            maxWaitReached = false;
 
             let doc = null;
             try {
@@ -1061,7 +1071,10 @@ function inspectMoocsLessonTabRenderedFrame(url, onLateUpdate, isStale, onComple
             }
 
             if(capTimerId !== null) window.clearTimeout(capTimerId);
-            capTimerId = window.setTimeout(inspectRenderedDocument, iniadppRenderedInspectionMaxWaitMs);
+            capTimerId = window.setTimeout(function(){
+                maxWaitReached = true;
+                inspectRenderedDocument();
+            }, iniadppRenderedInspectionMaxWaitMs);
 
             inspectRenderedDocument();
         };
