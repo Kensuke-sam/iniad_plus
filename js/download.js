@@ -755,6 +755,10 @@ async function writePdfPrintPageAndExport(pages, pageTitle, sleep, nextUrl){
         "}",
         "@media print {",
         "  #iniadpp-hint { display: none !important; }",
+        "}",
+        // Firefox の印刷では vw / vh が縦向きの用紙を基準に計算され、はみ出して白紙が挟まるため実寸で指定する
+        "@supports (-moz-appearance: none) {",
+        "  @media print { .slide-page { width: 100%; height: 209mm; } }",
         "}"
     ].join("\n");
 
@@ -762,9 +766,7 @@ async function writePdfPrintPageAndExport(pages, pageTitle, sleep, nextUrl){
 
     const result = "<!DOCTYPE html><html lang='ja'><head><meta charset='utf-8'><title>" + safeName + "</title><style>" + style + "</style></head><body>" + hint + pageResult + "</body></html>";
 
-    document.open();
-    document.write(result);
-    document.close();
+    replaceWithPrintDocument(result);
     document.title = safeName;
     console.log("[INIAD Plus PDF] 印刷用ページに置換しました");
 
@@ -808,6 +810,19 @@ async function writePdfPrintPageAndExport(pages, pageTitle, sleep, nextUrl){
         }, { once: true });
     }
     setTimeout(triggerPrint, 800);
+}
+
+function replaceWithPrintDocument(html){
+    try {
+        document.open();
+    } catch(err){
+        // Firefox は content script からの document.open() を SecurityError で拒否するため、中身を差し替える
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        document.replaceChild(document.adoptNode(parsed.documentElement), document.documentElement);
+        return;
+    }
+    document.write(html);
+    document.close();
 }
 
 const PDF_BUNDLE_MAX_DECKS = 50;
