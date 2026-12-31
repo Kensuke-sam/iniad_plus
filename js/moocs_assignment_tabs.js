@@ -39,6 +39,11 @@ let iniadppPageShownAt = Date.now();
 let iniadppCurrentLessonSettled = false;
 let iniadppCurrentLessonWatcherStop = null;
 let iniadppCurrentLessonRemoteScanVersion = 0;
+const iniadppLiveAnswerRecheckIntervalMs = 300;
+// アップロードは数十秒かかることがあるため、「未提出」のままなら間隔を空けて数回だけ確かめる
+const iniadppCurrentLessonFollowUpDelaysMs = [6000, 15000, 30000];
+let iniadppCurrentLessonRecheckTimers = [];
+let iniadppCurrentLessonEdited = false;
 
 function markMoocsAssignmentTabs(forceReload){
     // 初期表示の800ms再走査を含め、強制更新中に別世代の走査を始めて結果を無効化しない
@@ -288,6 +293,47 @@ function scheduleMoocsAssignmentAutoRefresh(delayMs, options){
         }
         markMoocsAssignmentTabs(true);
     }, delayMs);
+}
+
+// 入力の後に変わるのは現在ページだけなので、講義の全タブを取り直さずに現在ページだけを確かめる。
+// 提出の後は全タブの更新とは別に、遅れて終わるアップロードを拾うための追い確認だけを予約する
+function scheduleMoocsCurrentLessonRechecks(firstDelayMs){
+    iniadppCurrentLessonRecheckTimers.forEach(function(timerId){ window.clearTimeout(timerId); });
+    iniadppCurrentLessonRecheckTimers = iniadppCurrentLessonFollowUpDelaysMs.map(function(delayMs){
+        return window.setTimeout(function(){
+            // 全タブの更新中は、その更新が現在ページも読み直しているので重ねない
+            if(iniadppAssignmentForcedRefreshPromise === null && getCurrentMoocsLessonState() === "submit"){
+                refreshCurrentMoocsLesson();
+            }
+        }, delayMs);
+    });
+    if(typeof firstDelayMs === "number"){
+        iniadppCurrentLessonRecheckTimers.push(window.setTimeout(refreshCurrentMoocsLesson, firstDelayMs));
+    }
+}
+
+function getCurrentMoocsLessonState(){
+    const tabItems = $("#" + iniadppAssignmentDashboardId).data("tabItems") || [];
+    const current = tabItems.find(function(item){ return isCurrentMoocsLessonUrl(item.url); });
+    return current ? current.state : "";
+}
+
+function refreshCurrentMoocsLesson(){
+    if(!getCurrentMoocsLessonState()) return Promise.resolve();
+    if(iniadppAssignmentForcedRefreshPromise !== null){
+        // 全タブの更新中に始めると、古い結果が後から上書きすることがあるため、終わってから確かめる
+        return iniadppAssignmentForcedRefreshPromise.then(refreshCurrentMoocsLesson);
+    }
+
+    const url = normalizeMoocsUrl(window.location.href);
+    const inspection = classifyMoocsLessonTab(url, true);
+    const generation = iniadppLessonClassificationGeneration[url];
+    return inspection.then(function(kind){
+        applyMoocsLateAssignmentClassification(url, generation, kind);
+    }).catch(function(error){
+        // 前回の結果を残す。次の操作か再読み込みで確かめ直す
+        console.warn("[INIAD Plus] Failed to recheck current lesson:", url, error);
+    });
 }
 
 function scheduleMoocsAssignmentAutoRefreshIfStale(delayMs){
@@ -644,13 +690,15 @@ if(window.location.hostname === "moocs.iniad.org"){
         if(isMoocsIgnoredElement(this)) return;
         watchCurrentMoocsLessonRendering();
         scheduleMoocsAssignmentAutoRefresh(2500, { ensureTrailingScan: true });
+        scheduleMoocsCurrentLessonRechecks();
     });
 
     $(document).on("input change", ".problem-contents input, .problem-contents textarea, .problem-contents select", function(){
         if(isMoocsIgnoredElement(this) || !hasMoocsSavedAnswerContainer(document)) return;
+        iniadppCurrentLessonEdited = true;
         delete document.__iniadppSavedAnswerState;
         watchCurrentMoocsLessonRendering();
-        scheduleMoocsAssignmentAutoRefresh(2500, { ensureTrailingScan: true });
+        scheduleMoocsCurrentLessonRechecks(2500);
     });
 
     $(document).on("click", "button, input[type='button'], input[type='submit'], a.btn", function(){
@@ -664,6 +712,7 @@ if(window.location.hostname === "moocs.iniad.org"){
         if(/(提出|送信|保存|アップロード|submit|upload|save)/i.test(label)){
             watchCurrentMoocsLessonRendering();
             scheduleMoocsAssignmentAutoRefresh(2500, { ensureTrailingScan: true });
+            scheduleMoocsCurrentLessonRechecks();
         }
     });
 
@@ -982,6 +1031,9 @@ function inspectMoocsLessonTabRenderedFrame(url, onLateUpdate, isStale, onComple
 
             let kind = "";
             try {
+                // ログイン画面やエラー画面を「対象なし」と読まないよう、頼んだ講義ページかを先に確かめる
+                assertMoocsInspectionResponseUrl({ url: doc.URL }, url);
+                if(!doc.querySelector(".content-wrapper")) throw new Error("Rendered tab is not a lesson page.");
                 kind = classifyMoocsLessonDocument(doc);
             } catch(error){
                 fail(error);
@@ -1157,9 +1209,18 @@ function classifyMoocsLessonDocument(doc){
 
 function hasMoocsSavedAnswerContainer(doc){
     if(!doc || typeof doc.querySelectorAll !== "function") return false;
-    if(isMoocsAttendanceAssignment(getMoocsLessonMainText(doc)) ||
+    if(hasMoocsAttendanceHeading(doc) ||
         isMoocsResubmissionAssignment(getMoocsLessonMainText(doc))) return false;
     return doc.querySelectorAll(".problem-container[data-urlprefix]").length > 0;
+}
+
+// 「このレポートの提出をもって出席とします」のような本文で課題ページを出席と読まないよう、見出しだけで決める。
+// 2026-12 の本物の出席ページは 191 件すべて、講義かページの見出しに出席・出欠・小テスト・attendance が入っていた
+function hasMoocsAttendanceHeading(doc){
+    return Array.from(doc.querySelectorAll(".content-wrapper :is(h1, h2, h3, h4, h5, h6)")).some(function(heading){
+        return !isMoocsIgnoredElement(heading) && !heading.closest(".problem-container") &&
+            isMoocsAttendanceAssignment(normalizeMoocsText(heading.textContent));
+    });
 }
 
 function assertMoocsInspectionResponseUrl(response, expectedUrl){
@@ -1210,14 +1271,7 @@ async function inspectMoocsSavedAnswers(doc, lessonUrl){
         const answers = problemAnswers.answers;
         let saved = areMoocsProblemAnswersSaved(problemAnswers.fields, answers);
         if(saved && isCurrentMoocsLessonUrl(lessonUrl)){
-            const liveContainers = Array.from(document.querySelectorAll(".problem-container[data-urlprefix]"));
-            const live = liveContainers.find(function(element){
-                return element.getAttribute("data-urlprefix") === container.getAttribute("data-urlprefix");
-            });
-            if(live){
-                const liveFields = Array.from(live.querySelectorAll(".problem-contents input[name], .problem-contents textarea[name], .problem-contents select[name]"));
-                saved = doMoocsProblemValuesMatch(liveFields, answers);
-            }
+            saved = await doMoocsLiveAnswersMatch(container.getAttribute("data-urlprefix"), answers);
         }
         return saved ? "submitted" : (status.status === "open" ? "submit" : "none");
     }));
@@ -1268,6 +1322,22 @@ function areMoocsProblemAnswersSaved(fields, answers){
         }
         return typeof answer.data === "string" && answer.data.trim().length > 0;
     });
+}
+
+// 画面の回答欄が保存済みの回答と同じかを確かめる。MOOCs が回答欄を埋める前に比べると保存済みでも違って見えるため、
+// 利用者がまだ入力していない間は、埋まるまで少し待つ
+async function doMoocsLiveAnswersMatch(urlPrefix, answers){
+    const startedAt = Date.now();
+    while(true){
+        const live = Array.from(document.querySelectorAll(".problem-container[data-urlprefix]")).find(function(element){
+            return element.getAttribute("data-urlprefix") === urlPrefix;
+        });
+        if(!live) return true;
+        const liveFields = Array.from(live.querySelectorAll(".problem-contents input[name], .problem-contents textarea[name], .problem-contents select[name]"));
+        if(doMoocsProblemValuesMatch(liveFields, answers)) return true;
+        if(iniadppCurrentLessonEdited || Date.now() - startedAt >= iniadppRenderedInspectionMaxWaitMs) return false;
+        await new Promise(function(resolve){ window.setTimeout(resolve, iniadppLiveAnswerRecheckIntervalMs); });
+    }
 }
 
 function doMoocsProblemValuesMatch(fields, answers){

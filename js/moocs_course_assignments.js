@@ -1,10 +1,12 @@
 // コース一覧（自分の科目すべて）と科目のトップページ（その科目だけ）に、受付中の課題で回答が保存されていないページをまとめて表示する。
 // 課題の読み取りと判定は moocs_assignment_tabs.js の関数を使い、講義ページの「課題・出席まとめ」とそろえる。
 const iniadppCourseAssignmentPanelId = "iniadpp-course-assignments";
-// v1 は再提出ページの課題欄を除く前の版も書いていたため、その構成を読まないよう v2 にした。v1 は保存のたびに消す
-const iniadppCourseAssignmentStorageKey = "iniadppCourseAssignments:v2";
-const iniadppCourseAssignmentLegacyStorageKey = "iniadppCourseAssignments:v1";
-const iniadppCourseAssignmentCacheTtlMs = 7 * 24 * 60 * 60 * 1000;
+// v1 は再提出ページの課題欄を除く前の版、v2 は本文に「出席」のある課題ページを課題なしとしていた版も書いていたため、
+// その構成を読まないよう v3 にした。古い保存は、保存のたびに消す
+const iniadppCourseAssignmentStorageKey = "iniadppCourseAssignments:v3";
+const iniadppCourseAssignmentLegacyStorageKeys = ["iniadppCourseAssignments:v1", "iniadppCourseAssignments:v2"];
+// 長く保存すると、後から足された課題や締切が延びた課題が「未提出なし」のままになるため、1日で読み直す
+const iniadppCourseAssignmentCacheTtlMs = 24 * 60 * 60 * 1000;
 // 本物の MOOCs では 6 件同時に取得しても 1 件あたりの応答時間が変わらなかった。サーバーの負担を考えてそれ以上は増やさない
 const iniadppCourseAssignmentMaxConcurrent = 6;
 // 「Other Courses」の見出しが見つからず全科目を拾ってしまった時に、大量の取得を始めないための上限
@@ -109,7 +111,7 @@ function buildMoocsCourseAssignmentPanelHtml(){
         '    <div class="iniadpp-assignment-dashboard__notice" role="status" hidden></div>',
         '    <div class="iniadpp-course-assignments__results" aria-busy="false"></div>',
         '    <div class="iniadpp-course-assignments__foot">',
-        '        <span>受付終了の課題とページの構成を1週間保存して、2回目からの確認を速くしています。</span>',
+        '        <span>受付終了の課題とページの構成を1日保存して、2回目からの確認を速くしています。</span>',
         '        <button type="button" class="btn btn-link btn-xs iniadpp-course-assignments__reset">保存を使わずに確認し直す</button>',
         '    </div>',
         '</section>'
@@ -407,8 +409,10 @@ async function fetchMoocsCourseDocument(url){
         signal: createMoocsFetchTimeoutSignal(iniadppLessonFetchTimeoutMs)
     });
     if(!response.ok) throw new Error("HTTP " + response.status);
-    const html = await response.text();
-    return { response: response, doc: new DOMParser().parseFromString(html, "text/html") };
+    const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+    // 混雑時の案内など、MOOCs のページでないものを「課題なし」と読んで保存しない
+    if(!doc.querySelector(".content-wrapper")) throw new Error("MOOCs returned an unexpected page.");
+    return { response: response, doc: doc };
 }
 
 function createEmptyMoocsCourseAssignmentCache(){
@@ -475,7 +479,7 @@ function readCachedMoocsLecturePages(cache, lectureUrl){
 
 function writeMoocsCourseAssignmentCache(cache){
     try {
-        window.localStorage.removeItem(iniadppCourseAssignmentLegacyStorageKey);
+        iniadppCourseAssignmentLegacyStorageKeys.forEach(function(key){ window.localStorage.removeItem(key); });
         window.localStorage.setItem(iniadppCourseAssignmentStorageKey, JSON.stringify({
             lectures: cache.lectures,
             closed: cache.closed

@@ -224,7 +224,7 @@ assert.equal(sandbox.doMoocsProblemValuesMatch(radios,{choice:{data:'a'}}),false
   receipts = {p1:savedReceipts.p1};
   assert.equal(await sandbox.inspectMoocsSavedAnswers(mixedDoc,lessonUrl),'submit');
   receipts = savedReceipts;
-  const badDoc = {querySelectorAll(){return [{getAttribute(){return 'https://example.invalid/assignments/fake';}}];}};
+  const badDoc = {querySelectorAll(selector){return selector === '.problem-container[data-urlprefix]' ? [{getAttribute(){return 'https://example.invalid/assignments/fake';}}] : [];}};
   const beforeBad = requests.length;
   await assert.rejects(sandbox.inspectMoocsSavedAnswers(badDoc,lessonUrl),/Invalid MOOCs answer endpoint/);
   assert.equal(requests.length,beforeBad,'an untrusted endpoint must not receive a request');
