@@ -12,6 +12,8 @@ INIAD Plus を Chrome Web Store に再提出するときに、そのまま転記
 
 Chrome Web Store で公開 URL が必要な場合は、`docs/privacy.md` の内容を GitHub 上の公開ページに置いて、その URL を設定してください。
 
+2026-12-31 時点で、公開ページのプライバシー ポリシーは Gist（`https://gist.github.com/Kensuke-sam/2b04f1c389ffe62174608904e6ac4da3`）を指しています。`docs/privacy.md` を直したら、Gist も同じ内容に直してください。
+
 ## ストアの短い説明文
 
 `INIAD MOOCs の講義スライドの学習用 PDF 作成、課題・出席ページ確認、Drive 資料検索を補助する非公式 Chrome 拡張です。`
