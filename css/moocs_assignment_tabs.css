@@ -348,6 +348,18 @@ div.iniadpp-course-assignments__summary {
   color: #ffffff !important;
 }
 
+/* Bootstrap の「開いているページ」の青は提出済みと同じ色なので、色分けの対象でないページは灰色にする */
+.content-wrapper .pagination > li.active[data-iniadpp-assignment-state="none"] > a,
+.content-wrapper .pagination > li.active[data-iniadpp-assignment-state="none"] > span,
+.content-wrapper .pagination > li.active[data-iniadpp-assignment-state="pending"] > a,
+.content-wrapper .pagination > li.active[data-iniadpp-assignment-state="pending"] > span,
+.content-wrapper .pagination > li.active[data-iniadpp-assignment-state="unknown"] > a,
+.content-wrapper .pagination > li.active[data-iniadpp-assignment-state="unknown"] > span {
+  background-color: var(--iniad-text-sub) !important;
+  border-color: var(--iniad-text-sub) !important;
+  color: #ffffff !important;
+}
+
 .content-wrapper .pagination > li.iniadpp-assignment-tab-attendance > a:hover,
 .content-wrapper .pagination > li.iniadpp-assignment-tab-attendance > a:focus {
   background-color: var(--iniad-success-hover) !important;

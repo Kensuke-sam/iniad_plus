@@ -79,11 +79,15 @@ chrome.tabs.onRemoved.addListener(function(tabId){
     });
 });
 
-chrome.debugger.onDetach.addListener(function(source, reason){
-    handleDebuggerDetach(source, reason).catch(function(err){
-        console.error("[INIAD Plus PDF] debugger detach処理失敗:", err);
+// Chrome は debugger を任意の権限として認めず、権限が無い時は chrome.debugger ごと存在しない。
+// ここで例外になると service worker の登録が失敗し、手動保存も始まらなくなる
+if(chrome.debugger){
+    chrome.debugger.onDetach.addListener(function(source, reason){
+        handleDebuggerDetach(source, reason).catch(function(err){
+            console.error("[INIAD Plus PDF] debugger detach処理失敗:", err);
+        });
     });
-});
+}
 
 async function handleEnqueue(items){
     const normalizedItems = items

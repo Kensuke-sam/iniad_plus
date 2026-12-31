@@ -19,18 +19,12 @@ $(function(){
         });
         if(!looksLikeMemoArray) continue;
 
-        const compacted = [];
-        for(let i = 0; i < list.length; i++){
-            if(typeof list[i] === "string" && list[i] !== ""){
-                compacted.push(list[i]);
-            }
-        }
-
-        if(compacted.length === 0){
+        // メモは配列の位置で特定している。詰めると、別タブで開いたままのメモが違うメモを上書きするため、空の要素は残す
+        const hasMemo = list.some(function(c){
+            return typeof c === "string" && c !== "";
+        });
+        if(!hasMemo){
             delete localStorage[stg];
-        }
-        else if(compacted.length !== list.length){
-            localStorage[stg] = JSON.stringify(compacted);
         }
     }
 });

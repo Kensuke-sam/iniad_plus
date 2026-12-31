@@ -5,7 +5,7 @@ const path = require("path");
 const puppeteer = require("puppeteer-core");
 
 const PORT = 8443;
-const REPO = "/Users/hanesoubukensuke/Documents/myapps/iniad_plus";
+const REPO = process.env.REPO_DIR || path.resolve(__dirname, "../../..");
 const HERE = __dirname;
 const TLS_DIR = process.env.TLS_DIR || HERE;
 const ARTIFACT_DIR = process.env.ARTIFACT_DIR || HERE;

@@ -7,6 +7,7 @@ $(function(){
 
 $(document).on("click", "#showdefault", function(){
     if($("#showdefault").text() == "元の並び順を表示"){
+        classes_mysorted = $(".container-fluid").html();//読み込み後に並び替えた順を、戻す時に使う
         $(".container-fluid").empty();
         $(".container-fluid").append(classes_default);
         $("#showdefault").text("設定した並び順を表示");
