@@ -48,6 +48,8 @@ openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 2 -nodes 
 node driver.js            # 51 チェック、~2 分。exit 0 = ALL PASS
 HEADFUL=1 node driver.js  # 画面を見ながら
 
+node assignment-lifecycle-regression.js  # 遅れて埋まる回答欄・長いアップロード・保存期間、~30 秒
+node learning-tools-regression.js        # メモ・コースの並び替え・背景色（フル版と Firefox 版の機能）
 node pdf-navigation-regression.js
 node assignment-status-regression.test.js
 node firefox-background-job-context.test.js
