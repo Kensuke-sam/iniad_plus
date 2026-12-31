@@ -297,8 +297,7 @@
 #class-sort-regist,
 #showdefault,
 #slide_download,
-#ace_dl_button,
-#slidedefault {
+#ace_dl_button {
   border-radius: var(--iniad-radius) !important;
   font-weight: 500;
 }
@@ -381,12 +380,6 @@
   color: var(--iniad-primary);
   font-size: 13px;
   word-break: break-all;
-}
-
-#slidedefault {
-  background: var(--iniad-primary);
-  border-color: var(--iniad-primary);
-  color: #ffffff;
 }
 
 #sctop {

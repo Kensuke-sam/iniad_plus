@@ -52,8 +52,6 @@
                 "js/textarea_count.js",
                 "js/header.js",
                 "js/memolist.js",
-                "js/slideoperate.js",
-                "js/slide_question.js",
                 "js/memonulldelete.js"
             ],
             "css": [
@@ -65,7 +63,6 @@
                 "css/scrolltop.css",
                 "css/class_sort.css",
                 "css/settingform.css",
-                "css/slideoperate.css",
                 "css/pointer.css",
                 "css/dragover.css",
                 "css/moocs_assignment_tabs.css",
