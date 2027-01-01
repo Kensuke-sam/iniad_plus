@@ -9,6 +9,17 @@ description: INIAD Plus 拡張の動作確認手順。MOOCs ログイン不要�
 MOOCs へのログインは自動化できないので、`--host-resolver-rules` で `moocs.iniad.org` を
 ローカル HTTPS フィクスチャサーバーへ向け、本物の content script を manifest 経由で注入して確認する。
 
+## まとめて動かす
+
+```bash
+scripts/check.sh   # 構文・Node のテスト・ZIP 作成・ブラウザのテスト。exit 0 = 全部通過
+```
+
+必要な道具と Chrome for Testing は、このコマンドが入れる (macOS、Node、pnpm が前提)。
+push のたびに GitHub Actions (`.github/workflows/check.yml`) でも同じコマンドが動く。
+実物の Firefox と、本物の MOOCs での確認は含まない。
+以下は、1 本ずつ動かす時の手順。
+
 ## セットアップ (作業用ディレクトリで)
 
 ```bash
