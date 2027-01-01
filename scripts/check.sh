@@ -48,7 +48,7 @@ openssl req -x509 -newkey rsa:2048 -keyout "$TLS_DIR/key.pem" -out "$TLS_DIR/cer
   -days 2 -nodes -subj "/CN=moocs.iniad.org" 2>/dev/null
 
 # 待ち時間がほとんどで、ポートもプロファイルも別なので、同時に動かす。結果は全部そろってから出す
-step "ブラウザのテスト"
+step "ブラウザのテスト (同時に動かす 3 本)"
 PIDS=()
 NAMES=()
 run_browser_test() {
@@ -56,7 +56,6 @@ run_browser_test() {
   REPO_DIR="$3" node "$VERIFY_DIR/$2" > "$WORK_DIR/browser-${#PIDS[@]}.log" 2>&1 &
   PIDS+=("$!")
 }
-run_browser_test "ストアに出す Chrome 版" driver.js "$STORE_BUILD"
 run_browser_test "ストアに出す Chrome 版" assignment-lifecycle-regression.js "$STORE_BUILD"
 run_browser_test "フル版" assignment-lifecycle-regression.js "$ROOT_DIR"
 run_browser_test "フル版" learning-tools-regression.js "$ROOT_DIR"
@@ -67,6 +66,11 @@ for i in "${!PIDS[@]}"; do
   printf '\n-- %s: %s\n' "$result" "${NAMES[$i]}"
   cat "$WORK_DIR/browser-$i.log"
 done
+
+# 表示までの秒数も測るテストなので、ほかの Chrome が終わってから単独で動かす
+step "ブラウザのテスト (単独で動かす 1 本)"
+REPO_DIR="$STORE_BUILD" node "$VERIFY_DIR/driver.js" || FAILED=1
+
 if [ "$FAILED" -ne 0 ]; then
   printf '\nブラウザのテストに失敗があります\n' >&2
   exit 1
