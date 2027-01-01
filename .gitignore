@@ -3,3 +3,5 @@ dist/
 .DS_Store
 *.zip
 zibmFGLu
+node_modules/
+.claude/skills/verify/browsers/

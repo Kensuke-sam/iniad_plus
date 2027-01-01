@@ -1,0 +1,9 @@
+{
+  "name": "iniad-plus-verify",
+  "private": true,
+  "packageManager": "pnpm@10.33.2",
+  "devDependencies": {
+    "@puppeteer/browsers": "3.3.3",
+    "puppeteer-core": "26.3.0"
+  }
+}
